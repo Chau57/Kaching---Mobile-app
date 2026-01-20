@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App Name -->
+    <string name="app_name">Kaching</string>
+    
+    <!-- Navigation -->
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_smart_add">Thêm nhanh</string>
+    <string name="nav_analytics">Thống kê</string>
+    <string name="nav_settings">Cài đặt</string>
+    
+    <!-- Dashboard -->
+    <string name="smart_insight">Gợi ý thông minh</string>
+    <string name="total_balance">Tổng số dư</string>
+    <string name="this_month_spending">Chi tiêu tháng này</string>
+    <string name="recent_transactions">Giao dịch gần đây</string>
+    <string name="see_all">Xem tất cả</string>
+    <string name="vs_last_month">so với tháng trước</string>
+    
+    <!-- Analytics -->
+    <string name="playful_candy_analytics">✨ Thống kê chi tiêu ✨</string>
+    <string name="total_spending">Tổng chi tiêu</string>
+    <string name="category_breakdown">Phân loại theo danh mục</string>
+    <string name="add_category">+ Thêm danh mục</string>
+    <string name="transactions_format">%d Giao dịch</string>
+    <string name="budget_format">trong ngân sách %sđ</string>
+    <string name="left_format">Còn %sđ</string>
+    <string name="used_format">Đã dùng %d%%</string>
+    <string name="on_track">Đúng hướng</string>
+    <string name="near_limit">Sắp hết hạn mức</string>
+    
+    <!-- Voice Input -->
+    <string name="whimsical_ai_voice">Nhập bằng giọng nói AI</string>
+    <string name="transcription">CHUYỂN ĐỔI</string>
+    <string name="listening">Đang lắng nghe…</string>
+    <string name="scan_receipt">Quét hóa đơn</string>
+    <string name="voice_hint">Thử nói: \"Cà phê 50k\" hoặc \"Đổ xăng 200 nghìn\"</string>
+    
+    <!-- Settings -->
+    <string name="kawaii_settings">✨ Cài đặt &amp; Hồ sơ ✨</string>
+    <string name="bank_synchronization">Đồng bộ ngân hàng</string>
+    <string name="accounts_connected">Đã kết nối %d tài khoản</string>
+    <string name="budget_preferences">Cài đặt ngân sách</string>
+    <string name="monthly_limit">Hạn mức tháng: %sđ</string>
+    <string name="security_faceid">Bảo mật &amp; FaceID</string>
+    <string name="enhanced_protection">Bảo vệ nâng cao</string>
+    <string name="notification_settings">Cài đặt thông báo</string>
+    <string name="alerts_reports">Cảnh báo &amp; Báo cáo AI</string>
+    <string name="about">GIỚI THIỆU</string>
+    <string name="terms_of_service">Điều khoản dịch vụ</string>
+    <string name="privacy_policy">Chính sách bảo mật</string>
+    <string name="version">Phiên bản</string>
+    <string name="version_number">2.4.1 (AI-PRO)</string>
+    <string name="log_out">Đăng xuất</string>
+    
+    <!-- Categories -->
+    <string name="category_food">Ăn uống</string>
+    <string name="category_transport">Di chuyển</string>
+    <string name="category_shopping">Mua sắm</string>
+    <string name="category_entertainment">Giải trí</string>
+    <string name="category_bills">Hóa đơn &amp; Tiện ích</string>
+    <string name="category_general">Khác</string>
+    <string name="category_health">Sức khỏe</string>
+    <string name="category_education">Học tập</string>
+    <string name="category_travel">Du lịch</string>
+    <string name="category_beauty">Làm đẹp</string>
+    <string name="category_gifts">Quà tặng</string>
+    <string name="category_pets">Thú cưng</string>
+    
+    <!-- Sources -->
+    <string name="source_manual">Thủ công</string>
+    <string name="source_sms">SMS</string>
+    <string name="source_notification">Thông báo</string>
+    <string name="source_ocr">Quét hóa đơn</string>
+    <string name="source_voice">Giọng nói</string>
+    
+    <!-- Permissions -->
+    <string name="permission_sms_title">Cần quyền SMS</string>
+    <string name="permission_sms_message">Kaching cần quyền SMS để tự động theo dõi giao dịch ngân hàng.</string>
+    <string name="permission_notification_title">Cần quyền thông báo</string>
+    <string name="permission_notification_message">Kaching cần quyền thông báo để theo dõi giao dịch từ ứng dụng ngân hàng.</string>
+    <string name="permission_camera_title">Cần quyền Camera</string>
+    <string name="permission_camera_message">Kaching cần quyền camera để quét hóa đơn.</string>
+    <string name="permission_audio_title">Cần quyền Microphone</string>
+    <string name="permission_audio_message">Kaching cần quyền microphone để nhập bằng giọng nói.</string>
+    <string name="grant_permission">Cấp quyền</string>
+    <string name="cancel">Hủy</string>
+    <string name="ok">OK</string>
+    
+    <!-- Add Expense -->
+    <string name="add_transaction">Thêm giao dịch</string>
+    <string name="amount">Số tiền</string>
+    <string name="category">Danh mục</string>
+    <string name="description">Mô tả</string>
+    <string name="date">Ngày</string>
+    <string name="today">Hôm nay</string>
+    <string name="expense">Chi tiêu</string>
+    <string name="income">Thu nhập</string>
+    <string name="save_transaction">Lưu giao dịch</string>
+    <string name="enter_amount">Vui lòng nhập số tiền</string>
+    <string name="invalid_amount">Số tiền không hợp lệ</string>
+    <string name="saved_successfully">Đã lưu giao dịch!</string>
+    
+    <!-- Category Picker -->
+    <string name="select_category">Chọn danh mục</string>
+    <string name="add_custom_category">Thêm danh mục mới</string>
+    
+    <!-- Language -->
+    <string name="language">Ngôn ngữ</string>
+    <string name="language_vietnamese">Tiếng Việt</string>
+    <string name="language_english">English</string>
+</resources>

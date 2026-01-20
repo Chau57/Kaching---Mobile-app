@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App Name -->
+    <string name="app_name">Kaching</string>
+    
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_smart_add">Smart Add</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_settings">Settings</string>
+    
+    <!-- Dashboard -->
+    <string name="smart_insight">Smart Insight</string>
+    <string name="total_balance">Total Balance</string>
+    <string name="this_month_spending">This Month Spending</string>
+    <string name="recent_transactions">Recent Transactions</string>
+    <string name="see_all">See all</string>
+    <string name="vs_last_month">vs last month</string>
+    
+    <!-- Analytics -->
+    <string name="analytics"> Analytics </string>
+    <string name="total_spending">Total Spending</string>
+    <string name="category_breakdown">Category Breakdown</string>
+    <string name="add_category">+ Add Category</string>
+    <string name="transactions_format">%d Transactions</string>
+    <string name="budget_format">of %sđ budget</string>
+    <string name="left_format">%sđ left</string>
+    <string name="used_format">%d%% used</string>
+    <string name="on_track">On track</string>
+    <string name="near_limit">Near limit</string>
+    
+    <!-- Voice Input -->
+    <string name="whimsical_ai_voice">Whimsical AI Voice Input</string>
+    <string name="transcription">TRANSCRIPTION</string>
+    <string name="listening">Listening to your entry…</string>
+    <string name="scan_receipt">Scan Receipt</string>
+    <string name="voice_hint">Try saying: \"Coffee 5 dollars at Starbucks\" or \"Paid gas 45.00 via credit card\"</string>
+    
+    <!-- Settings -->
+    <string name="kawaii_settings">Settings &amp; Profile</string>
+    <string name="bank_synchronization">Bank Synchronization</string>
+    <string name="accounts_connected">%d accounts connected</string>
+    <string name="budget_preferences">Budget Preferences</string>
+    <string name="monthly_limit">Monthly limit: %sđ</string>
+    <string name="security_faceid">Security &amp; FaceID</string>
+    <string name="enhanced_protection">Enhanced protection</string>
+    <string name="notification_settings">Notification Settings</string>
+    <string name="alerts_reports">Alerts, Reports, &amp; AI Insights</string>
+    <string name="about">ABOUT</string>
+    <string name="terms_of_service">Terms of Service</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="version">Version</string>
+    <string name="version_number">2.4.1 (AI-PRO)</string>
+    <string name="log_out">Log Out</string>
+    
+    <!-- Categories -->
+    <string name="category_food">Food &amp; Dining</string>
+    <string name="category_transport">Transport</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_bills">Bills &amp; Utilities</string>
+    <string name="category_general">General</string>
+    <string name="category_health">Health</string>
+    <string name="category_education">Education</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_beauty">Beauty</string>
+    <string name="category_gifts">Gifts</string>
+    <string name="category_pets">Pets</string>
+    
+    <!-- Sources -->
+    <string name="source_manual">Manual</string>
+    <string name="source_sms">SMS</string>
+    <string name="source_notification">Notification</string>
+    <string name="source_ocr">OCR</string>
+    <string name="source_voice">Voice</string>
+    
+    <!-- Permissions -->
+    <string name="permission_sms_title">SMS Permission Required</string>
+    <string name="permission_sms_message">Kaching needs SMS permission to automatically track your bank transactions.</string>
+    <string name="permission_notification_title">Notification Access Required</string>
+    <string name="permission_notification_message">Kaching needs notification access to track transactions from banking apps.</string>
+    <string name="permission_camera_title">Camera Permission Required</string>
+    <string name="permission_camera_message">Kaching needs camera access to scan receipts.</string>
+    <string name="permission_audio_title">Microphone Permission Required</string>
+    <string name="permission_audio_message">Kaching needs microphone access for voice input.</string>
+    <string name="grant_permission">Grant Permission</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    
+    <!-- Add Expense -->
+    <string name="add_transaction">Add Transaction</string>
+    <string name="amount">Amount</string>
+    <string name="category">Category</string>
+    <string name="description">Description</string>
+    <string name="date">Date</string>
+    <string name="today">Today</string>
+    <string name="expense">Expense</string>
+    <string name="income">Income</string>
+    <string name="save_transaction">Save Transaction</string>
+    <string name="enter_amount">Please enter amount</string>
+    <string name="invalid_amount">Invalid amount</string>
+    <string name="saved_successfully">Transaction saved!</string>
+    
+    <!-- Category Picker -->
+    <string name="select_category">Select Category</string>
+    <string name="add_custom_category">Add Custom Category</string>
+    
+    <!-- Language -->
+    <string name="language">Language</string>
+    <string name="language_vietnamese">Tiếng Việt</string>
+    <string name="language_english">English</string>
+</resources>

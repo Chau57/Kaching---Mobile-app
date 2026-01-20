@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dimensions -->
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">16dp</dimen>
+    <dimen name="spacing_lg">24dp</dimen>
+    <dimen name="spacing_xl">32dp</dimen>
+    <dimen name="spacing_xxl">48dp</dimen>
+    
+    <!-- Card Corners -->
+    <dimen name="card_corner_radius">24dp</dimen>
+    <dimen name="card_corner_radius_sm">16dp</dimen>
+    <dimen name="card_corner_radius_lg">32dp</dimen>
+    <dimen name="corner_radius_large">24dp</dimen>
+    
+    <!-- Card Elevation -->
+    <dimen name="card_elevation">4dp</dimen>
+    <dimen name="card_elevation_sm">2dp</dimen>
+    <dimen name="card_elevation_lg">8dp</dimen>
+    <dimen name="elevation_card">4dp</dimen>
+    
+    <!-- Text Sizes -->
+    <dimen name="text_size_xs">10sp</dimen>
+    <dimen name="text_size_sm">12sp</dimen>
+    <dimen name="text_size_md">14sp</dimen>
+    <dimen name="text_size_lg">16sp</dimen>
+    <dimen name="text_size_xl">20sp</dimen>
+    <dimen name="text_size_xxl">24sp</dimen>
+    <dimen name="text_size_display">32sp</dimen>
+    <dimen name="text_size_hero">48sp</dimen>
+    
+    <!-- Icon Sizes -->
+    <dimen name="icon_size_sm">20dp</dimen>
+    <dimen name="icon_size_md">24dp</dimen>
+    <dimen name="icon_size_lg">32dp</dimen>
+    <dimen name="icon_size_xl">48dp</dimen>
+    
+    <!-- Avatar Sizes -->
+    <dimen name="avatar_size_sm">40dp</dimen>
+    <dimen name="avatar_size_md">64dp</dimen>
+    <dimen name="avatar_size_lg">100dp</dimen>
+    
+    <!-- Button Heights -->
+    <dimen name="button_height_sm">36dp</dimen>
+    <dimen name="button_height_md">48dp</dimen>
+    <dimen name="button_height_lg">56dp</dimen>
+    
+    <!-- Bottom Navigation -->
+    <dimen name="bottom_nav_height">80dp</dimen>
+    <dimen name="bottom_nav_icon_size">24dp</dimen>
+    <dimen name="bottom_nav_fab_size">56dp</dimen>
+    
+    <!-- Chart Sizes -->
+    <dimen name="chart_donut_size">200dp</dimen>
+    <dimen name="chart_hole_radius">60dp</dimen>
+    
+    <!-- Progress Bar -->
+    <dimen name="progress_bar_height">8dp</dimen>
+    <dimen name="progress_bar_corner">4dp</dimen>
+    
+    <!-- Transaction Item -->
+    <dimen name="transaction_icon_size">48dp</dimen>
+    <dimen name="transaction_item_height">72dp</dimen>
+    
+    <!-- Voice Input -->
+    <dimen name="voice_bubble_size">180dp</dimen>
+    <dimen name="voice_mic_icon_size">64dp</dimen>
+</resources>

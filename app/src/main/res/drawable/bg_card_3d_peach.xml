@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Shadow/Bottom Layer (Darker) -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#E89F4F"/>
+            <corners android:radius="28dp"/>
+        </shape>
+    </item>
+    
+    <!-- Top Layer (Lighter) -->
+    <item android:bottom="6dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFB366"/>
+            <corners android:radius="28dp"/>
+        </shape>
+    </item>
+    
+    <!-- Shine Effect (Subtle Gradient) -->
+    <item android:bottom="6dp" android:top="2dp" android:left="2dp" android:right="2dp">
+         <shape android:shape="rectangle">
+            <gradient 
+                android:startColor="#33FFFFFF" 
+                android:endColor="#00FFFFFF" 
+                android:angle="270"
+                android:type="linear"/>
+            <corners android:radius="26dp"/>
+        </shape>
+    </item>
+</layer-list>

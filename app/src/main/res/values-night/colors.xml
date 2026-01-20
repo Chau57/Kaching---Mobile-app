@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== DARK MODE COLORS ==================== -->
+    
+    <!-- Primary Kawaii Colors (slightly muted for dark mode) -->
+    <color name="coral_pink">#FF8FA5</color>
+    <color name="coral_pink_light">#FFB5C5</color>
+    <color name="coral_pink_dark">#CC5A72</color>
+    
+    <color name="peach">#FFCC99</color>
+    <color name="peach_light">#FFE5CC</color>
+    
+    <color name="mint">#7DD3C0</color>
+    <color name="mint_light">#A8E6CF</color>
+    
+    <color name="lavender">#C4A8FF</color>
+    <color name="lavender_light">#E0D1FF</color>
+    <color name="lavender_dark">#8B6FC0</color>
+    
+    <color name="candy_blue">#87CEEB</color>
+    <color name="candy_blue_light">#B8E2F5</color>
+    
+    <color name="lemon_yellow">#FFE5A0</color>
+    <color name="lemon_yellow_light">#FFF0CC</color>
+
+    <!-- Dark Mode Backgrounds -->
+    <color name="background_dark">#121218</color>
+    <color name="surface_dark">#1E1E26</color>
+    <color name="surface_variant_dark">#2A2A35</color>
+    
+    <!-- Dark Mode Text -->
+    <color name="text_primary_dark">#F5F5F5</color>
+    <color name="text_secondary_dark">#B0B0B0</color>
+    <color name="text_hint_dark">#707070</color>
+    
+    <!-- Override main colors for dark mode -->
+    <color name="background_main">#121218</color>
+    <color name="background_card">#1E1E26</color>
+    <color name="text_primary">#F5F5F5</color>
+    <color name="text_secondary">#B0B0B0</color>
+    <color name="text_hint">#707070</color>
+    
+    <!-- Settings Card Backgrounds (darker versions) -->
+    <color name="settings_bank_bg">#1A2A3A</color>
+    <color name="settings_budget_bg">#2A1A2A</color>
+    <color name="settings_security_bg">#1A2A2A</color>
+    <color name="settings_notification_bg">#2A2A1A</color>
+    
+</resources>

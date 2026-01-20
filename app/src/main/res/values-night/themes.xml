@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================== DARK MODE THEME ==================== -->
+    <style name="Theme.Kaching" parent="Theme.Material3.Dark.NoActionBar">
+        <!-- Primary Brand Colors -->
+        <item name="colorPrimary">@color/coral_pink</item>
+        <item name="colorOnPrimary">@color/text_on_dark</item>
+        <item name="colorPrimaryContainer">@color/coral_pink_dark</item>
+        <item name="colorOnPrimaryContainer">@color/coral_pink_light</item>
+
+        <!-- Secondary Colors -->
+        <item name="colorSecondary">@color/lavender</item>
+        <item name="colorOnSecondary">@color/text_on_dark</item>
+        <item name="colorSecondaryContainer">@color/lavender_dark</item>
+        <item name="colorOnSecondaryContainer">@color/lavender_light</item>
+
+        <!-- Tertiary Colors -->
+        <item name="colorTertiary">@color/mint</item>
+        <item name="colorOnTertiary">@color/text_on_dark</item>
+
+        <!-- Background & Surface - Dark Mode -->
+        <item name="android:colorBackground">@color/background_dark</item>
+        <item name="colorSurface">@color/surface_dark</item>
+        <item name="colorOnSurface">@color/text_primary_dark</item>
+        <item name="colorSurfaceVariant">@color/surface_variant_dark</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary_dark</item>
+
+        <!-- Status Bar -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+
+        <!-- Widget Styles -->
+        <item name="materialCardViewStyle">@style/KachingCardStyle.Dark</item>
+        <item name="bottomNavigationStyle">@style/KachingBottomNavStyle.Dark</item>
+    </style>
+
+    <!-- Dark Card Style -->
+    <style name="KachingCardStyle.Dark" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">@color/surface_dark</item>
+        <item name="cardCornerRadius">@dimen/corner_radius_large</item>
+        <item name="cardElevation">@dimen/elevation_card</item>
+    </style>
+
+    <!-- Dark Bottom Navigation -->
+    <style name="KachingBottomNavStyle.Dark" parent="Widget.Material3.BottomNavigationView">
+        <item name="backgroundTint">@color/surface_dark</item>
+        <item name="itemIconTint">@color/bottom_nav_colors_dark</item>
+        <item name="itemTextColor">@color/bottom_nav_colors_dark</item>
+    </style>
+
+    <!-- Voice Input Theme - Dark -->
+    <style name="Theme.Kaching.VoiceInput" parent="Theme.Kaching">
+        <item name="android:windowBackground">@drawable/bg_voice_gradient_dark</item>
+    </style>
+
+</resources>

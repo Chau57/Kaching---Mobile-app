@@ -1,0 +1,256 @@
+package com.chulo.kaching.logic
+
+import com.chulo.kaching.data.Transaction
+import com.chulo.kaching.data.TransactionSource
+
+/**
+ * Parsing engine for extracting transaction data from SMS and notifications.
+ * Supports VCB, Momo, Techcombank, and other common Vietnamese banks.
+ */
+object ParsingEngine {
+    
+    // ==================== REGEX PATTERNS ====================
+    
+    // VCB (Vietcombank) SMS patterns
+    private val VCB_PATTERN = """SD TK .* ([-+]?) ?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    private val VCB_PATTERN_2 = """(?:GD|Giao dich):? ?([-+])?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    
+    // Momo notification pattern
+    private val MOMO_PATTERN = """(?:Bạn đã )?(?:thanh toán|chuyển|nhận) ([\d,.]+) ?đ""".toRegex(RegexOption.IGNORE_CASE)
+    private val MOMO_MERCHANT_PATTERN = """cho (.+?)(?:\.|$)""".toRegex()
+    
+    // Techcombank patterns
+    private val TCB_PATTERN = """Giao dich ([-+]?)([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    private val TCB_PATTERN_2 = """(?:PS|Phat sinh):? ?([-+])?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    
+    // MB Bank patterns
+    private val MB_PATTERN = """(?:TK|Tai khoan) .* ([-+]?)([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    
+    // BIDV patterns
+    private val BIDV_PATTERN = """(?:GD|Giao dich):? ?([-+])?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
+    
+    // Generic amount pattern (fallback)
+    private val GENERIC_AMOUNT_PATTERN = """([\d,.]+) ?(?:VND|đ|dong|đồng)""".toRegex(RegexOption.IGNORE_CASE)
+    
+    // ==================== BANK PACKAGE NAMES ====================
+    
+    private val BANKING_PACKAGES = mapOf(
+        "com.VCB" to "Vietcombank",
+        "com.vn.momo" to "Momo",
+        "vn.com.techcombank.bb.app" to "Techcombank",
+        "com.mbmobile" to "MB Bank",
+        "com.vnpay.bidv" to "BIDV",
+        "com.tpb.mb.gprsandroid" to "TPBank",
+        "vn.com.vib.myvib" to "VIB",
+        "com.acb.acbmobile" to "ACB"
+    )
+    
+    // ==================== CATEGORY KEYWORDS ====================
+    
+    private val CATEGORY_KEYWORDS = mapOf(
+        "Food & Dining" to listOf(
+            "ăn", "cafe", "coffee", "trà", "tea", "bún", "phở", "cơm", "bánh",
+            "restaurant", "nhà hàng", "quán", "grab food", "shopee food", "baemin",
+            "starbucks", "highlands", "the coffee house", "gong cha", "kfc", "lotteria",
+            "pizza", "burger", "sushi", "buffet", "beer", "bia"
+        ),
+        "Transport" to listOf(
+            "grab", "uber", "gojek", "be", "taxi", "xe", "xăng", "petrol", "gas",
+            "parking", "đỗ xe", "toll", "phí đường", "bus", "metro"
+        ),
+        "Shopping" to listOf(
+            "shopee", "lazada", "tiki", "sendo", "thegioididong", "fpt shop",
+            "cellphones", "điện máy", "vincom", "aeon", "lotte", "big c", "coopmart",
+            "minimart", "circle k", "7-eleven", "gs25", "bach hoa xanh"
+        ),
+        "Entertainment" to listOf(
+            "cgv", "lotte cinema", "galaxy", "bhd", "netflix", "spotify", "youtube",
+            "game", "karaoke", "gym", "fitness", "spa", "massage"
+        ),
+        "Bills & Utilities" to listOf(
+            "điện", "electric", "nước", "water", "internet", "wifi", "fpt", "vnpt",
+            "viettel", "mobifone", "vinaphone", "bảo hiểm", "insurance", "thuế", "tax"
+        )
+    )
+    
+    // ==================== PARSING METHODS ====================
+    
+    /**
+     * Parse SMS text to extract transaction data.
+     * 
+     * @param smsBody The raw SMS text
+     * @param sender The SMS sender address
+     * @return Transaction if parsing successful, null otherwise
+     */
+    fun parseSMS(smsBody: String, sender: String): Transaction? {
+        val amount = extractAmount(smsBody)
+        if (amount == null || amount == 0L) return null
+        
+        val isExpense = detectIfExpense(smsBody)
+        val category = detectCategory(smsBody)
+        val content = extractContent(smsBody) ?: "SMS Transaction"
+        
+        return Transaction(
+            amount = amount,
+            content = content,
+            category = category,
+            source = TransactionSource.SMS,
+            rawBody = smsBody,
+            isExpense = isExpense
+        )
+    }
+    
+    /**
+     * Parse notification text to extract transaction data.
+     * 
+     * @param title Notification title
+     * @param text Notification text/content
+     * @param packageName App package name
+     * @return Transaction if parsing successful, null otherwise
+     */
+    fun parseNotification(title: String, text: String, packageName: String): Transaction? {
+        val combined = "$title $text"
+        val amount = extractAmount(combined)
+        if (amount == null || amount == 0L) return null
+        
+        val isExpense = detectIfExpense(combined)
+        val category = detectCategory(combined)
+        val bankName = BANKING_PACKAGES[packageName] ?: "Unknown"
+        val content = extractContent(combined) ?: "$bankName Transaction"
+        
+        return Transaction(
+            amount = amount,
+            content = content,
+            category = category,
+            source = TransactionSource.NOTIFICATION,
+            rawBody = combined,
+            isExpense = isExpense
+        )
+    }
+    
+    /**
+     * Check if a package name belongs to a known banking app.
+     */
+    fun isBankingApp(packageName: String): Boolean {
+        return BANKING_PACKAGES.containsKey(packageName)
+    }
+    
+    // ==================== PRIVATE HELPERS ====================
+    
+    /**
+     * Extract amount from text using various patterns.
+     */
+    private fun extractAmount(text: String): Long? {
+        // Try specific bank patterns first
+        val patterns = listOf(
+            VCB_PATTERN, VCB_PATTERN_2,
+            MOMO_PATTERN,
+            TCB_PATTERN, TCB_PATTERN_2,
+            MB_PATTERN,
+            BIDV_PATTERN,
+            GENERIC_AMOUNT_PATTERN
+        )
+        
+        for (pattern in patterns) {
+            val match = pattern.find(text)
+            if (match != null) {
+                val amountStr = if (match.groupValues.size > 2) {
+                    match.groupValues[2]
+                } else {
+                    match.groupValues[1]
+                }
+                return parseAmountString(amountStr)
+            }
+        }
+        
+        return null
+    }
+    
+    /**
+     * Clean and parse amount string to Long.
+     * Handles formats like "1,234,567" or "1.234.567" or "1234567"
+     */
+    private fun parseAmountString(amountStr: String): Long? {
+        return try {
+            // Remove all non-digit characters except decimal point
+            val cleaned = amountStr
+                .replace(",", "")
+                .replace(".", "")
+                .replace(" ", "")
+            cleaned.toLongOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
+    
+    /**
+     * Detect if the transaction is an expense or income.
+     */
+    private fun detectIfExpense(text: String): Boolean {
+        val lowerText = text.lowercase()
+        
+        // Income indicators
+        val incomeKeywords = listOf(
+            "nhận", "received", "credited", "+", "cộng", 
+            "tiền về", "chuyển đến", "lương", "salary"
+        )
+        
+        // Expense indicators
+        val expenseKeywords = listOf(
+            "thanh toán", "chuyển", "trừ", "payment", "-", "debited",
+            "rút", "withdraw", "mua", "purchase"
+        )
+        
+        val hasIncome = incomeKeywords.any { lowerText.contains(it) }
+        val hasExpense = expenseKeywords.any { lowerText.contains(it) }
+        
+        // If has explicit income indicator, it's not expense
+        if (hasIncome && !hasExpense) return false
+        
+        // Default to expense
+        return true
+    }
+    
+    /**
+     * Detect category based on keywords in text.
+     */
+    private fun detectCategory(text: String): String {
+        val lowerText = text.lowercase()
+        
+        for ((category, keywords) in CATEGORY_KEYWORDS) {
+            if (keywords.any { lowerText.contains(it.lowercase()) }) {
+                return category
+            }
+        }
+        
+        return "General"
+    }
+    
+    /**
+     * Extract meaningful content/description from text.
+     */
+    private fun extractContent(text: String): String? {
+        // Try to extract merchant name from Momo pattern
+        MOMO_MERCHANT_PATTERN.find(text)?.let {
+            return it.groupValues[1].trim()
+        }
+        
+        // Try to find content after common separators
+        val contentPatterns = listOf(
+            """ND:?\s*(.+?)(?:\.|$)""".toRegex(),     // ND: content
+            """Nội dung:?\s*(.+?)(?:\.|$)""".toRegex(), // Nội dung: content
+            """cho\s+(.+?)(?:\s+số|\.|$)""".toRegex()   // cho [merchant]
+        )
+        
+        for (pattern in contentPatterns) {
+            pattern.find(text)?.let {
+                val content = it.groupValues[1].trim()
+                if (content.length in 3..100) {
+                    return content
+                }
+            }
+        }
+        
+        return null
+    }
+}

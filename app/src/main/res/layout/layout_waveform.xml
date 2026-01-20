@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout 
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/waveform_container"
+    android:layout_width="wrap_content"
+    android:layout_height="60dp"
+    android:gravity="center"
+    android:orientation="horizontal">
+
+    <View
+        android:id="@+id/bar_1"
+        android:layout_width="4dp"
+        android:layout_height="20dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_2"
+        android:layout_width="4dp"
+        android:layout_height="35dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_3"
+        android:layout_width="4dp"
+        android:layout_height="50dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_4"
+        android:layout_width="4dp"
+        android:layout_height="40dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_5"
+        android:layout_width="4dp"
+        android:layout_height="55dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_6"
+        android:layout_width="4dp"
+        android:layout_height="30dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+    <View
+        android:id="@+id/bar_7"
+        android:layout_width="4dp"
+        android:layout_height="45dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/bg_waveform_bar" />
+
+</LinearLayout>
