@@ -4,7 +4,7 @@
 
 **Kaching** is an innovative Android application designed to revolutionize personal finance management. Unlike traditional apps that require tedious manual input, Kaching leverages system-level services and Artificial Intelligence to **automatically** track and categorize expenses in real-time. It acts as a digital financial assistant that "listens" to your transaction ecosystem to keep your budget up to date effortlessly.
 
----
+
 
 ## Key Features
 
@@ -23,7 +23,7 @@
 * **Deduplication Logic:** Intelligently prevents double-entry when a single transaction triggers both an SMS and a push notification.
 * **Visual Insights:** Interactive charts for category breakdowns and monthly budget tracking.
 
----
+
 
 ## How to Run
 
