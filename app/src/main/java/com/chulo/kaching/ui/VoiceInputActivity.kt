@@ -50,7 +50,7 @@ class VoiceInputActivity : AppCompatActivity() {
         }
         
         binding.btnHelp.setOnClickListener {
-            Toast.makeText(this, "Say what you spent, e.g., 'Coffee 50k'", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "💡 Say what you spent!\nExample: 'Coffee 50k' or 'Lunch 100 thousand'", Toast.LENGTH_LONG).show()
         }
         
         binding.voiceBubbleContainer.setOnClickListener {
@@ -63,6 +63,12 @@ class VoiceInputActivity : AppCompatActivity() {
         
         binding.btnScanReceipt.setOnClickListener {
             startActivity(Intent(this, ScanReceiptActivity::class.java))
+            finish()
+        }
+        
+        // New: Type manually button
+        binding.btnTypeManual.setOnClickListener {
+            startActivity(Intent(this, AddExpenseActivity::class.java))
             finish()
         }
     }

@@ -38,20 +38,41 @@ class CategoryGridAdapter(
         const val TYPE_ITEM = 1
         
         val DEFAULT_CATEGORIES = listOf(
-            Category("food", "Food & Dining", "🍔", "#FF6B8A", com.chulo.kaching.R.drawable.ic_cat_food),
-            Category("transport", "Transport", "🚗", "#4FC3F7", com.chulo.kaching.R.drawable.ic_cat_transport),
-            Category("shopping", "Shopping", "🛍️", "#FFB74D", com.chulo.kaching.R.drawable.ic_cat_shopping),
-            Category("entertainment", "Entertainment", "🎬", "#BA68C8", com.chulo.kaching.R.drawable.ic_cat_entertainment),
-            Category("bills", "Bills & Utilities", "💡", "#FFD54F", com.chulo.kaching.R.drawable.ic_cat_bills),
-            Category("health", "Health", "💊", "#81C784", com.chulo.kaching.R.drawable.ic_cat_health),
-            Category("education", "Education", "📚", "#64B5F6", com.chulo.kaching.R.drawable.ic_cat_education),
-            Category("travel", "Travel", "✈️", "#4DB6AC", null), // Need icon
-            Category("beauty", "Beauty", "💄", "#F06292", com.chulo.kaching.R.drawable.ic_cat_beauty),
-            Category("gifts", "Gifts", "🎁", "#E57373", null), // Need icon
-            Category("pets", "Pets", "🐾", "#A1887F", null), // Need icon
-            Category("general", "General", "💳", "#90A4AE", null),
-            Category("family", "Family", "🫂", "#9C27B0", com.chulo.kaching.R.drawable.ic_cat_family),
-            Category("uncategorized", "Chưa phân loại", "❓", "#9E9E9E", null) // Low confidence fallback
+            // Daily
+            Category("supermarket", "Supermarket", "🛒", "#FF7043", com.chulo.kaching.R.drawable.ic_cat_supermarket),
+            Category("dining", "Dining", "🍽️", "#4CAF50", com.chulo.kaching.R.drawable.ic_cat_dining),
+            Category("transport", "Transport", "🚗", "#42A5F5", com.chulo.kaching.R.drawable.ic_cat_car),
+            
+            // Incidental
+            Category("shopping", "Shopping", "🛍️", "#EC407A", com.chulo.kaching.R.drawable.ic_cat_bag),
+            Category("entertainment", "Entertainment", "🎬", "#AB47BC", com.chulo.kaching.R.drawable.ic_cat_movie),
+            Category("beauty", "Beauty", "💄", "#F48FB1", com.chulo.kaching.R.drawable.ic_cat_beautify),
+            Category("health", "Health", "❤️", "#EF5350", com.chulo.kaching.R.drawable.ic_cat_heart),
+            Category("education", "Education", "🎓", "#5C6BC0", com.chulo.kaching.R.drawable.ic_cat_graduation),
+            Category("charity", "Charity", "🤝", "#26A69A", com.chulo.kaching.R.drawable.ic_cat_charity),
+            
+            // Fixed
+            Category("bills", "Bills", "📄", "#78909C", com.chulo.kaching.R.drawable.ic_cat_receipt),
+            Category("housing", "Housing", "🏠", "#8D6E63", com.chulo.kaching.R.drawable.ic_cat_house),
+            Category("family", "Family", "👥", "#FF8A65", com.chulo.kaching.R.drawable.ic_cat_people),
+            
+            // Investment
+            Category("invest", "Invest", "📈", "#66BB6A", com.chulo.kaching.R.drawable.ic_cat_invest),
+            Category("study", "Study", "📚", "#29B6F6", com.chulo.kaching.R.drawable.ic_cat_book),
+            
+            // Income
+            Category("income", "Income", "💰", "#66BB6A", null),
+            Category("salary", "Salary", "💼", "#9575CD", com.chulo.kaching.R.drawable.ic_cat_salary),
+            Category("bonus", "Bonus", "🪙", "#FFD54F", com.chulo.kaching.R.drawable.ic_cat_bonus),
+            Category("business", "Business", "📊", "#4CAF50", com.chulo.kaching.R.drawable.ic_cat_chart),
+            Category("debt", "Debt Collection", "🔁", "#FF9800", com.chulo.kaching.R.drawable.ic_cat_debt),
+            Category("profit", "Profit", "🌱", "#4CAF50", com.chulo.kaching.R.drawable.ic_cat_profit),
+            Category("allowance", "Allowance", "💵", "#F48FB1", com.chulo.kaching.R.drawable.ic_cat_allowance),
+            
+            // Other
+            Category("general", "General", "📝", "#90A4AE", com.chulo.kaching.R.drawable.ic_cat_grid),
+            Category("other", "Other", "📝", "#90A4AE", com.chulo.kaching.R.drawable.ic_cat_grid),
+            Category("undefined", "Undefined", "❓", "#9E9E9E", com.chulo.kaching.R.drawable.ic_cat_undefined)
         )
     }
 

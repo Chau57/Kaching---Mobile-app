@@ -145,6 +145,7 @@
     </style>
 
     <!-- Date Picker Style -->
+    <!-- Date Picker Style -->
     <style name="ThemeOverlay.App.DatePicker" parent="ThemeOverlay.Material3.MaterialCalendar">
         <item name="colorPrimary">@color/coral_pink</item>
         <item name="colorOnPrimary">@android:color/white</item>
@@ -152,6 +153,18 @@
         <!-- Circle color for selected day -->
         <item name="materialCalendarStyle">@style/Widget.Material3.MaterialCalendar</item> 
         <item name="materialCalendarHeaderSelection">@style/Widget.Material3.MaterialCalendar.HeaderSelection</item> 
+    </style>
+    
+    <style name="ThemeOverlay.App.DatePicker.Expense" parent="ThemeOverlay.App.DatePicker">
+        <item name="android:datePickerDialogTheme">@style/ThemeOverlay.App.DatePicker.Expense</item>
+        <item name="colorPrimary">@color/expense_pink</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    
+    <style name="ThemeOverlay.App.DatePicker.Income" parent="ThemeOverlay.App.DatePicker">
+        <item name="android:datePickerDialogTheme">@style/ThemeOverlay.App.DatePicker.Income</item>
+        <item name="colorPrimary">@color/income_green</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
     </style>
 
 </resources>
