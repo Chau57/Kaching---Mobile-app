@@ -18,7 +18,19 @@
 * **AI Receipt Scanner:** Uses **OCR (Optical Character Recognition)** to instantly convert paper receipts into digital entries.
 * **Voice-to-Expense:** Allows users to log cash spending hands-free using natural voice commands.
 
-### 3. Analytics & Optimization
+### 3. AI Category Classification
+
+* **Gemini AI Integration:** Automatically classifies transaction categories based on description text.
+* **Confidence Threshold:** Categories with confidence < 0.7 are marked as Uncategorized.
+* **On-Device TFLite Model:** Collects user-labeled data to train a local TFLite model for fast, offline predictions.
+* **Hybrid Approach:** Uses TFLite first (fast, offline) → Falls back to Gemini API (accurate, online).
+
+**Setup Gemini API Key:**
+1. Get your API key from [AI Studio](https://aistudio.google.com)
+2. Add to `local.properties`: `GEMINI_API_KEY=your_api_key_here`
+3. Or configure in app: Settings → AI Classification → Configure API Key
+
+### 4. Analytics & Optimization
 
 * **Deduplication Logic:** Intelligently prevents double-entry when a single transaction triggers both an SMS and a push notification.
 * **Visual Insights:** Interactive charts for category breakdowns and monthly budget tracking.

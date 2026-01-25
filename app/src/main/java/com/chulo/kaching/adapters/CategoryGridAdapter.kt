@@ -50,7 +50,8 @@ class CategoryGridAdapter(
             Category("gifts", "Gifts", "🎁", "#E57373", null), // Need icon
             Category("pets", "Pets", "🐾", "#A1887F", null), // Need icon
             Category("general", "General", "💳", "#90A4AE", null),
-            Category("family", "Family", "🫂", "#9C27B0", com.chulo.kaching.R.drawable.ic_cat_family)
+            Category("family", "Family", "🫂", "#9C27B0", com.chulo.kaching.R.drawable.ic_cat_family),
+            Category("uncategorized", "Chưa phân loại", "❓", "#9E9E9E", null) // Low confidence fallback
         )
     }
 

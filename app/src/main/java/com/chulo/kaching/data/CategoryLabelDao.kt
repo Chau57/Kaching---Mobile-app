@@ -1,0 +1,66 @@
+package com.chulo.kaching.data
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * DAO for category labels used in on-device ML training.
+ */
+@Dao
+interface CategoryLabelDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(label: CategoryLabel): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(labels: List<CategoryLabel>)
+
+    @Update
+    suspend fun update(label: CategoryLabel)
+
+    @Delete
+    suspend fun delete(label: CategoryLabel)
+
+    @Query("SELECT * FROM category_labels ORDER BY timestamp DESC")
+    fun getAllLabels(): Flow<List<CategoryLabel>>
+
+    @Query("SELECT * FROM category_labels WHERE userConfirmed = 1 ORDER BY timestamp DESC")
+    fun getConfirmedLabels(): Flow<List<CategoryLabel>>
+
+    @Query("SELECT * FROM category_labels WHERE categoryId = :categoryId")
+    fun getLabelsByCategory(categoryId: String): Flow<List<CategoryLabel>>
+
+    @Query("SELECT COUNT(*) FROM category_labels")
+    suspend fun getLabelCount(): Int
+
+    @Query("SELECT COUNT(*) FROM category_labels WHERE userConfirmed = 1")
+    suspend fun getConfirmedLabelCount(): Int
+
+    @Query("SELECT * FROM category_labels WHERE userConfirmed = 1")
+    suspend fun getConfirmedLabelsSync(): List<CategoryLabel>
+
+    @Query("DELETE FROM category_labels")
+    suspend fun deleteAll()
+
+    /**
+     * Get category distribution for training data analysis.
+     */
+    @Query("""
+        SELECT categoryId, categoryName, COUNT(*) as count 
+        FROM category_labels 
+        WHERE userConfirmed = 1 
+        GROUP BY categoryId 
+        ORDER BY count DESC
+    """)
+    fun getCategoryDistribution(): Flow<List<CategoryDistribution>>
+}
+
+/**
+ * Data class for category distribution query result.
+ */
+data class CategoryDistribution(
+    val categoryId: String,
+    val categoryName: String,
+    val count: Int
+)
+
