@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -163,7 +164,7 @@ fun BalanceCard(balance: Long) {
             ) {
                 Text(
                     text = "TOTAL BALANCE",
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = TextCard.copy(alpha = 0.9f),
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.sp,
                     fontWeight = FontWeight.Bold
@@ -171,7 +172,7 @@ fun BalanceCard(balance: Long) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "$formattedBalance" + "đ", // Updated dummy value
-                    color = Color.White,
+                    color = TextCard,
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -183,12 +184,12 @@ fun BalanceCard(balance: Long) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.2f))
+                            .background(TextPrimary.copy(alpha = 0.2f))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = "↗ 2.4%",
-                            color = Color.White,
+                            color = TextCard,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -205,7 +206,7 @@ fun BalanceCard(balance: Long) {
                 Text(
                     text = "VND",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = Color.White,
+                    color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -287,12 +288,21 @@ fun FinanceInfoCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
+    // Get category info for proper icon/color
+    val categoryInfo = if (transaction.category.isNotEmpty()) {
+        getCategoryById(transaction.category)
+    } else null
+    
+    val displayColor = categoryInfo?.color ?: transaction.color
+    val displayEmoji = categoryInfo?.emoji ?: transaction.emoji
+    val iconResId = categoryInfo?.iconResId
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp) // Flat list style
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -303,14 +313,23 @@ fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .background(transaction.color.copy(alpha = 0.1f)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(displayColor.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = transaction.emoji,
-                    fontSize = 20.sp
-                )
+                if (iconResId != null) {
+                    Icon(
+                        painter = painterResource(id = iconResId),
+                        contentDescription = null,
+                        tint = displayColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Text(
+                        text = displayEmoji,
+                        fontSize = 20.sp
+                    )
+                }
             }
             
             Spacer(modifier = Modifier.width(16.dp))
@@ -331,7 +350,7 @@ fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
             
             Text(
                 text = (if (transaction.isExpense) "- " else "+ ") + transaction.amount,
-                color = if (transaction.isExpense) LegacyExpense else LegacyIncome,
+                color = if (transaction.isExpense) Expense else Income,
                 fontWeight = FontWeight.Bold
             )
         }

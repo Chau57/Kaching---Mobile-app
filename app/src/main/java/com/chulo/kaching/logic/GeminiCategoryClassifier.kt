@@ -21,7 +21,7 @@ class GeminiCategoryClassifier(private val context: Context) {
 
     companion object {
         private const val TAG = "GeminiClassifier"
-        private const val GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent"
+        private const val GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
         const val CONFIDENCE_THRESHOLD = 0.7f
         const val UNCATEGORIZED_ID = "uncategorized"
         const val UNCATEGORIZED_NAME = "Chưa phân loại"

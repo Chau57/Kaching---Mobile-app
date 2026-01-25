@@ -1,5 +1,6 @@
 package com.chulo.kaching.compose_demo
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,7 +24,9 @@ class ComposeDashboardActivity : ComponentActivity() {
                         income = 4200000L,
                         expense = 1850000L,
                         transactions = getDummyTransactions(),
-                        onSeeAllClick = {},
+                        onSeeAllClick = {
+                            startActivity(Intent(this@ComposeDashboardActivity, AllTransactionsActivity::class.java))
+                        },
                         onTransactionClick = {}
                     )
                 }
