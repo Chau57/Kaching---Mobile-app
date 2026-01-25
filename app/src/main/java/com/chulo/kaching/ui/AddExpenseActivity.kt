@@ -2,17 +2,30 @@ package com.chulo.kaching.ui
 
 import android.app.DatePickerDialog
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.adapters.CategoryGridAdapter
 import com.chulo.kaching.databinding.ActivityAddExpBinding
+import com.chulo.kaching.logic.CategoryClassifierManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
 /**
  * Add Expense Activity - Manual transaction input.
- * Châu's Task 22/01: UI cho "Thêm giao dịch thủ công"
+ * Features:
+ * - Manual category selection
+ * - Auto-classify category using AI (Gemini + TFLite)
+ * - Label collection for on-device model training
  */
 class AddExpenseActivity : AppCompatActivity() {
     
@@ -23,6 +36,17 @@ class AddExpenseActivity : AppCompatActivity() {
     private val visibleCategories = mutableListOf<CategoryGridAdapter.Category>()
     
     private var editingTransactionId = -1 // Default -1 means Add Mode
+
+    // Auto-classify state
+    private var isAutoClassifyEnabled = false
+    private var autoClassifyJob: Job? = null
+    private var suggestedCategoryId: String? = null
+    private var classificationSource: CategoryClassifierManager.ClassificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK
+    private var classificationConfidence: Float = 0f
+
+    private val categoryClassifier by lazy {
+        (application as KachingApplication).categoryClassifier
+    }
 
     companion object {
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
@@ -42,6 +66,7 @@ class AddExpenseActivity : AppCompatActivity() {
         checkForEditMode() // Check extras before UI setup
         setupUI()
         setupClickListeners()
+        setupAutoClassify()
     }
     
     private fun setupVisibleCategories() {
@@ -279,6 +304,22 @@ class AddExpenseActivity : AppCompatActivity() {
             return
         }
         
+        val description = binding.etDescription.text.toString().trim()
+
+        // Record classification for training data
+        if (description.isNotBlank() && selectedCategory != null) {
+            lifecycleScope.launch {
+                categoryClassifier.recordClassification(
+                    inputText = description,
+                    finalCategoryId = selectedCategory!!.id,
+                    finalCategoryName = selectedCategory!!.name,
+                    suggestedCategoryId = suggestedCategoryId,
+                    classificationSource = classificationSource,
+                    confidence = classificationConfidence
+                )
+            }
+        }
+
         if (editingTransactionId != -1) {
             // Update Logic
             // TODO: Call ViewModel to update
@@ -290,6 +331,163 @@ class AddExpenseActivity : AppCompatActivity() {
         finish()
     }
     
+    /**
+     * Sets up auto-classify feature.
+     */
+    private fun setupAutoClassify() {
+        // Check if Gemini is configured
+        val isConfigured = categoryClassifier.isGeminiConfigured()
+        val isTFLiteReady = categoryClassifier.isTFLiteModelReady()
+
+        android.util.Log.d("AddExpense", "Auto-classify setup: Gemini=$isConfigured, TFLite=$isTFLiteReady")
+
+        // Update status text
+        binding.tvAutoClassifyStatus.text = when {
+            isTFLiteReady -> "🚀 On-device model ready (fast & offline)"
+            isConfigured -> "☁️ AI cloud classification enabled"
+            else -> "⚠️ API key chưa được cấu hình"
+        }
+
+        // Initially hide classify result section
+        binding.layoutClassifyResult.visibility = View.GONE
+        binding.layoutConfidence.visibility = View.GONE
+
+        // Setup switch listener
+        binding.switchAutoClassify.setOnCheckedChangeListener { _, isChecked ->
+            isAutoClassifyEnabled = isChecked
+            binding.layoutClassifyResult.visibility = if (isChecked) View.VISIBLE else View.GONE
+
+            if (isChecked) {
+                // Trigger classification if there's already text
+                val text = binding.etDescription.text.toString()
+                if (text.length >= 3) {
+                    triggerAutoClassify(text)
+                }
+            } else {
+                // Reset classification state
+                resetClassificationState()
+            }
+        }
+
+        // Setup classify now button
+        binding.btnClassifyNow.setOnClickListener {
+            val text = binding.etDescription.text.toString()
+            if (text.isNotBlank()) {
+                triggerAutoClassify(text)
+            } else {
+                Toast.makeText(this, "Vui lòng nhập mô tả trước", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // Setup text watcher for auto-classify on typing
+        binding.etDescription.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+
+            override fun afterTextChanged(s: Editable?) {
+                if (isAutoClassifyEnabled && s != null && s.length >= 3) {
+                    // Debounce: Wait 500ms after user stops typing
+                    autoClassifyJob?.cancel()
+                    autoClassifyJob = lifecycleScope.launch {
+                        delay(500)
+                        triggerAutoClassify(s.toString())
+                    }
+                }
+            }
+        })
+    }
+
+    /**
+     * Triggers auto-classification.
+     */
+    private fun triggerAutoClassify(text: String) {
+        autoClassifyJob?.cancel()
+        autoClassifyJob = lifecycleScope.launch {
+            showClassifyLoading(true)
+            android.util.Log.d("AddExpense", "Starting auto-classify for: '$text'")
+
+            try {
+                val result = categoryClassifier.classifyTransaction(text)
+                android.util.Log.d("AddExpense", "Classification result: ${result.categoryId}, confidence=${result.confidence}, source=${result.source}")
+
+                // Store classification metadata
+                suggestedCategoryId = result.categoryId
+                classificationSource = result.source
+                classificationConfidence = result.confidence
+
+                // Update UI
+                showClassificationResult(result)
+
+                // Auto-select category if confident
+                if (result.isConfident) {
+                    val category = categoryClassifier.getCategoryById(result.categoryId)
+                        ?: categoryClassifier.getUncategorizedCategory()
+                    selectedCategory = category
+                    updateCategoryDisplay()
+                    android.util.Log.d("AddExpense", "Auto-selected category: ${category.name}")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("AddExpense", "Classification error", e)
+                binding.tvClassifyResult.text = "❌ Lỗi phân loại: ${e.message}"
+            } finally {
+                showClassifyLoading(false)
+            }
+        }
+    }
+
+    /**
+     * Shows loading state for classification.
+     */
+    private fun showClassifyLoading(isLoading: Boolean) {
+        binding.progressClassify.visibility = if (isLoading) View.VISIBLE else View.GONE
+        binding.btnClassifyNow.visibility = if (isLoading) View.GONE else View.VISIBLE
+        binding.tvClassifyResult.visibility = if (isLoading) View.GONE else View.VISIBLE
+    }
+
+    /**
+     * Shows classification result.
+     */
+    private fun showClassificationResult(result: CategoryClassifierManager.ClassificationResult) {
+        val sourceEmoji = when (result.source) {
+            CategoryClassifierManager.ClassificationSource.TFLITE -> "📱"
+            CategoryClassifierManager.ClassificationSource.GEMINI -> "☁️"
+            CategoryClassifierManager.ClassificationSource.FALLBACK -> "❓"
+        }
+
+        val confidencePercent = (result.confidence * 100).toInt()
+
+        if (result.isConfident) {
+            binding.tvClassifyResult.text = "$sourceEmoji ${result.categoryName}"
+            binding.tvClassifyResult.setTextColor(ContextCompat.getColor(this, R.color.mint))
+        } else {
+            binding.tvClassifyResult.text = "$sourceEmoji ${result.categoryName} (không chắc chắn)"
+            binding.tvClassifyResult.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+
+        // Show confidence
+        binding.layoutConfidence.visibility = View.VISIBLE
+        binding.tvConfidence.text = "Confidence: $confidencePercent%"
+
+        // Update confidence indicator color
+        val indicatorColor = when {
+            result.confidence >= 0.8f -> ContextCompat.getColor(this, R.color.mint) // Green
+            result.confidence >= 0.5f -> ContextCompat.getColor(this, android.R.color.holo_orange_light) // Orange
+            else -> ContextCompat.getColor(this, android.R.color.holo_red_light) // Red
+        }
+        binding.confidenceIndicator.background.setTint(indicatorColor)
+    }
+
+    /**
+     * Resets classification state.
+     */
+    private fun resetClassificationState() {
+        suggestedCategoryId = null
+        classificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK
+        classificationConfidence = 0f
+        binding.layoutConfidence.visibility = View.GONE
+        binding.tvClassifyResult.text = ""
+    }
+
     private fun isSameDay(cal1: Calendar, cal2: Calendar): Boolean {
         return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
                cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)

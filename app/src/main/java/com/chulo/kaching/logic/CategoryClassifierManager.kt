@@ -1,0 +1,250 @@
+package com.chulo.kaching.logic
+
+import android.content.Context
+import android.util.Log
+import com.chulo.kaching.adapters.CategoryGridAdapter
+import com.chulo.kaching.data.CategoryLabelDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Unified Category Classifier Manager.
+ * Orchestrates between on-device TFLite model and cloud Gemini API.
+ * Strategy: Try TFLite first (fast, offline) -> Fall back to Gemini (accurate, online)
+ */
+class CategoryClassifierManager(
+    private val context: Context,
+    private val labelDao: CategoryLabelDao
+) {
+
+    companion object {
+        private const val TAG = "ClassifierManager"
+        const val CONFIDENCE_THRESHOLD = 0.7f
+    }
+
+    private val geminiClassifier = GeminiCategoryClassifier(context)
+    private val tfliteClassifier = TFLiteCategoryClassifier(context)
+    private val labelCollector = CategoryLabelCollector(context, labelDao)
+
+    private var isTFLiteReady = false
+
+    /**
+     * Classification result with source information.
+     */
+    data class ClassificationResult(
+        val categoryId: String,
+        val categoryName: String,
+        val confidence: Float,
+        val source: ClassificationSource,
+        val reasoning: String? = null,
+        val isConfident: Boolean
+    ) {
+        companion object {
+            fun uncategorized(reason: String = "Classification failed"): ClassificationResult {
+                return ClassificationResult(
+                    categoryId = GeminiCategoryClassifier.UNCATEGORIZED_ID,
+                    categoryName = GeminiCategoryClassifier.UNCATEGORIZED_NAME,
+                    confidence = 0f,
+                    source = ClassificationSource.FALLBACK,
+                    reasoning = reason,
+                    isConfident = false
+                )
+            }
+        }
+    }
+
+    enum class ClassificationSource {
+        TFLITE,   // On-device model
+        GEMINI,   // Cloud API
+        FALLBACK  // Failed/uncategorized
+    }
+
+    /**
+     * Initializes the classifier manager.
+     * Attempts to load the on-device TFLite model.
+     */
+    suspend fun initialize() {
+        isTFLiteReady = tfliteClassifier.initialize()
+        Log.d(TAG, "TFLite model ready: $isTFLiteReady")
+    }
+
+    /**
+     * Classifies transaction text using the best available method.
+     *
+     * Strategy:
+     * 1. If TFLite model is ready, try it first (fast, offline)
+     * 2. If TFLite confidence is low or not available, use Gemini (accurate, online)
+     * 3. If both fail, return uncategorized
+     *
+     * @param text Transaction description to classify
+     * @param preferOnline Force using Gemini even if TFLite is available
+     */
+    suspend fun classifyTransaction(
+        text: String,
+        preferOnline: Boolean = false
+    ): ClassificationResult = withContext(Dispatchers.IO) {
+
+        if (text.isBlank()) {
+            return@withContext ClassificationResult.uncategorized("Empty text")
+        }
+
+        // Strategy 1: Try TFLite first (unless preferOnline)
+        if (!preferOnline && isTFLiteReady) {
+            val tfliteResult = tfliteClassifier.classifyTransaction(text)
+            val result = tfliteResult.getOrNull()
+
+            if (result != null && result.isConfident) {
+                Log.d(TAG, "TFLite classification: ${result.categoryId} (${result.confidence})")
+                return@withContext ClassificationResult(
+                    categoryId = result.categoryId,
+                    categoryName = result.categoryName,
+                    confidence = result.confidence,
+                    source = ClassificationSource.TFLITE,
+                    isConfident = true
+                )
+            }
+
+            if (result != null) {
+                Log.d(TAG, "TFLite confidence too low (${result.confidence}), trying Gemini")
+            }
+        }
+
+        // Strategy 2: Try Gemini API
+        if (geminiClassifier.isApiKeyConfigured()) {
+            Log.d(TAG, "Calling Gemini API for text: $text")
+            val geminiResult = geminiClassifier.classifyTransaction(text)
+            val result = geminiResult.getOrNull()
+
+            if (result != null) {
+                val isConfident = result.confidence >= CONFIDENCE_THRESHOLD
+                Log.d(TAG, "Gemini classification: ${result.categoryId} (${result.confidence}), isConfident=$isConfident")
+
+                return@withContext ClassificationResult(
+                    categoryId = if (isConfident) result.categoryId else GeminiCategoryClassifier.UNCATEGORIZED_ID,
+                    categoryName = if (isConfident) result.categoryName else GeminiCategoryClassifier.UNCATEGORIZED_NAME,
+                    confidence = result.confidence,
+                    source = ClassificationSource.GEMINI,
+                    reasoning = result.reasoning,
+                    isConfident = isConfident
+                )
+            }
+
+            // Log the error
+            geminiResult.exceptionOrNull()?.let { e ->
+                Log.e(TAG, "Gemini classification failed: ${e.message}", e)
+            }
+        } else {
+            Log.w(TAG, "Gemini API key not configured")
+        }
+
+        // Strategy 3: Fallback
+        Log.w(TAG, "All classifiers failed, returning uncategorized")
+        ClassificationResult.uncategorized("No classifier available")
+    }
+
+    /**
+     * Records the final classification for training purposes.
+     * Call this when user saves the transaction.
+     *
+     * @param inputText Original transaction text
+     * @param finalCategoryId The category ID that was actually used
+     * @param finalCategoryName The category name that was actually used
+     * @param suggestedCategoryId The category ID that was suggested by classifier
+     * @param classificationSource Which classifier made the suggestion
+     * @param confidence The classifier's confidence score
+     */
+    suspend fun recordClassification(
+        inputText: String,
+        finalCategoryId: String,
+        finalCategoryName: String,
+        suggestedCategoryId: String?,
+        classificationSource: ClassificationSource,
+        confidence: Float
+    ) {
+        try {
+            val userAccepted = suggestedCategoryId == finalCategoryId
+
+            when {
+                // User accepted classifier suggestion
+                userAccepted && classificationSource == ClassificationSource.GEMINI -> {
+                    labelCollector.recordGeminiLabel(
+                        inputText = inputText,
+                        categoryId = finalCategoryId,
+                        categoryName = finalCategoryName,
+                        confidence = confidence,
+                        userConfirmed = true
+                    )
+                }
+                // User corrected classifier suggestion
+                suggestedCategoryId != null && !userAccepted -> {
+                    labelCollector.recordUserCorrection(
+                        inputText = inputText,
+                        categoryId = finalCategoryId,
+                        categoryName = finalCategoryName,
+                        originalCategoryId = suggestedCategoryId
+                    )
+                }
+                // Manual selection (no auto-classify used)
+                else -> {
+                    labelCollector.recordManualLabel(
+                        inputText = inputText,
+                        categoryId = finalCategoryId,
+                        categoryName = finalCategoryName
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to record classification", e)
+        }
+    }
+
+    /**
+     * Gets the current training status.
+     */
+    suspend fun getTrainingStatus(): CategoryLabelCollector.TrainingStatus {
+        return labelCollector.getTrainingStatus()
+    }
+
+    /**
+     * Checks if Gemini API is configured.
+     */
+    fun isGeminiConfigured(): Boolean = geminiClassifier.isApiKeyConfigured()
+
+    /**
+     * Checks if TFLite model is ready.
+     */
+    fun isTFLiteModelReady(): Boolean = isTFLiteReady
+
+    /**
+     * Saves Gemini API key.
+     */
+    fun saveGeminiApiKey(apiKey: String) {
+        geminiClassifier.saveApiKey(apiKey)
+    }
+
+    /**
+     * Gets the category by ID from default categories.
+     */
+    fun getCategoryById(id: String): CategoryGridAdapter.Category? {
+        return CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == id }
+    }
+
+    /**
+     * Gets the uncategorized category for display.
+     */
+    fun getUncategorizedCategory(): CategoryGridAdapter.Category {
+        return CategoryGridAdapter.Category(
+            id = GeminiCategoryClassifier.UNCATEGORIZED_ID,
+            name = GeminiCategoryClassifier.UNCATEGORIZED_NAME,
+            emoji = "❓"
+        )
+    }
+
+    /**
+     * Releases resources.
+     */
+    fun close() {
+        tfliteClassifier.close()
+    }
+}
+
