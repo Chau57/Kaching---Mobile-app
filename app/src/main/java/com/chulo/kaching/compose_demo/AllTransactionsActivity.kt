@@ -75,14 +75,16 @@ class AllTransactionsActivity : AppCompatActivity() {
                     incomes = incomes,
                     totalEarnings = totalEarnings,
                     onBack = { finish() },
-                    onSeeAllExpenses = {
-                        // TODO: Navigate to full expense list
-                    },
-                    onSeeAllIncome = {
-                        // TODO: Navigate to full income list
-                    },
                     onTransactionClick = { transaction ->
-                        // TODO: Open edit screen
+                        val intent = android.content.Intent(this@AllTransactionsActivity, com.chulo.kaching.ui.AddExpenseActivity::class.java).apply {
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_TRANSACTION_ID, transaction.id.toInt())
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_AMOUNT, transaction.amount)
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_NOTE, transaction.name) // name acts as note/content here
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_CATEGORY, transaction.category)
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_TIMESTAMP, transaction.timestamp)
+                            putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_IS_EXPENSE, transaction.isExpense)
+                        }
+                        startActivity(intent)
                     }
                 )
             }

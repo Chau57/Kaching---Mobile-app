@@ -295,7 +295,8 @@ fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
     
     val displayColor = categoryInfo?.color ?: transaction.color
     val displayEmoji = categoryInfo?.emoji ?: transaction.emoji
-    val iconResId = categoryInfo?.iconResId
+    // Use mapped icon if available
+    val iconResId = transaction.iconResId ?: categoryInfo?.iconResId
     
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -370,7 +371,8 @@ data class DashboardTransaction(
     
     val content: String = "",
     val category: String = "",
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val iconResId: Int? = null // New field
 )
 
 fun getDummyTransactions() = listOf(

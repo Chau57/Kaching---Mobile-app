@@ -161,7 +161,13 @@ fun AddExpenseScreen(
     val categories = if (isExpense) expenseCategories else incomeCategories
     
     // Default to first PRIORITY item, not just first category
-    val defaultCategory = if (isExpense) {
+    // FIX: Check initialEditData first!
+    val allCategories = expenseCategories + incomeCategories
+    val initialCategory = if (initialEditData != null) {
+        allCategories.find { it.id == initialEditData.categoryId }
+    } else null
+
+    val defaultCategory = initialCategory ?: if (isExpense) {
         expenseCategories.find { it.id == "dining" } ?: expenseCategories.firstOrNull()
     } else {
         incomeCategories.find { it.id == "business" } ?: incomeCategories.firstOrNull()
@@ -178,12 +184,16 @@ fun AddExpenseScreen(
     val IncomeGreen = Color(0xFF4CAF50) // Green for Income
     val themeColor = if (isExpense) ExpensePink else IncomeGreen
     
-    // Update category when switching tabs
+    // Update category when switching tabs - but NOT on initial load in edit mode
+    var hasUserSwitchedTab by remember { mutableStateOf(false) }
     LaunchedEffect(isExpense) {
-        selectedCategory = if (isExpense) {
-            expenseCategories.find { it.id == "dining" } ?: expenseCategories.firstOrNull()
-        } else {
-            incomeCategories.find { it.id == "business" } ?: incomeCategories.firstOrNull()
+        // Only reset category if user actively switched tabs, not on initial load
+        if (hasUserSwitchedTab) {
+            selectedCategory = if (isExpense) {
+                expenseCategories.find { it.id == "dining" } ?: expenseCategories.firstOrNull()
+            } else {
+                incomeCategories.find { it.id == "business" } ?: incomeCategories.firstOrNull()
+            }
         }
     }
 
@@ -280,7 +290,10 @@ fun AddExpenseScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Expense / Income toggle
-                    TypeToggle(isExpense = isExpense, onTypeChange = { isExpense = it })
+                    TypeToggle(isExpense = isExpense, onTypeChange = { newValue ->
+                        hasUserSwitchedTab = true
+                        isExpense = newValue
+                    })
                     
                     Spacer(modifier = Modifier.height(20.dp))
                     

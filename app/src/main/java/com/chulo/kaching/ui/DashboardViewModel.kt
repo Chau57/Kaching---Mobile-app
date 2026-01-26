@@ -20,8 +20,11 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
     
     val monthlySpending: StateFlow<Long> = repository.getTotalSpendingThisMonth()
         .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
+
+    val monthlyIncome: StateFlow<Long> = repository.getTotalIncomeThisMonth()
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
     
-    val recentTransactions: StateFlow<List<Transaction>> = repository.getRecentTransactions(10)
+    val recentTransactions: StateFlow<List<Transaction>> = repository.getRecentTransactions(5)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val allTransactions: StateFlow<List<Transaction>> = repository.allTransactions

@@ -57,6 +57,7 @@ class GeminiCategoryClassifier(private val context: Context) {
 
             val prompt = buildPrompt(text)
             Log.d(TAG, "Calling Gemini API for: '$text'")
+            Log.d(TAG, "Using API Key: $apiKey")
 
             val response = callGeminiAPI(apiKey, prompt)
             Log.d(TAG, "Gemini API response received, length: ${response.length}")

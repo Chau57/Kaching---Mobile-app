@@ -215,8 +215,7 @@ fun AnalyticsScreen() {
         item {
             DonutChartCard(
                 totalAmount = spending,
-                categoryTotals = categoryTotals,
-                chartColors = chartColors
+                categoryTotals = categoryTotals
             )
         }
         
@@ -242,10 +241,7 @@ fun AnalyticsScreen() {
             }
         }
         
-        // ============== ADD CATEGORY BUTTON ==============
-        item {
-            AddCategoryButton(onClick = { /* TODO: Open add category dialog */ })
-        }
+
     }
 }
 
@@ -872,9 +868,23 @@ fun SmartInsightBanner(
 @Composable
 fun DonutChartCard(
     totalAmount: Long,
-    categoryTotals: List<CategoryTotal>,
-    chartColors: List<Int>
+    categoryTotals: List<CategoryTotal>
 ) {
+    // Calculate colors dynamically based on category names
+    val dynamicColors = remember(categoryTotals) {
+        categoryTotals.map { total ->
+            val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
+                it.name.equals(total.category, ignoreCase = true) 
+            }
+            try {
+                if (cat != null) android.graphics.Color.parseColor(cat.colorHex) 
+                else android.graphics.Color.GRAY // Fallback
+            } catch (e: Exception) {
+                android.graphics.Color.GRAY
+            }
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -914,7 +924,7 @@ fun DonutChartCard(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 description.isEnabled = false
-                                legend.isEnabled = false
+                                legend.isEnabled = false // Disable legend, we have list below
                                 isDrawHoleEnabled = true
                                 holeRadius = 65f
                                 transparentCircleRadius = 0f
@@ -930,7 +940,7 @@ fun DonutChartCard(
                                 PieEntry(it.total.toFloat(), it.category) 
                             }
                             val dataSet = PieDataSet(entries, "").apply {
-                                colors = chartColors
+                                colors = dynamicColors
                                 setDrawValues(false)
                                 sliceSpace = 2f
                             }
@@ -957,47 +967,35 @@ fun DonutChartCard(
                 }
             }
             
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             
-            // Legend Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                LegendItem(color = ChartFood, label = "🍔 Food")
-                Spacer(modifier = Modifier.width(24.dp))
-                LegendItem(color = ChartTransport, label = "🚗 Transport")
-                Spacer(modifier = Modifier.width(24.dp))
-                LegendItem(color = ChartShopping, label = "🛍️ Shopping")
-            }
+            // Dynamic Legend
+            DynamicLegend(categoryTotals = categoryTotals)
         }
-    }
-}
-
-@Composable
-fun LegendItem(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label.uppercase(),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextHint
-        )
     }
 }
 
 // ============== CATEGORY BREAKDOWN ITEM ==============
 @Composable
 fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
-    val emoji = getCategoryEmoji(category.category)
-    val categoryColor = getCategoryColor(category.category)
+    // Lookup category details
+    val matchedCategory = remember(category.category) {
+        com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
+            it.name.equals(category.category, ignoreCase = true) 
+        }
+    }
+    
+    val emoji = matchedCategory?.emoji ?: "📝"
+    val categoryColor = if (matchedCategory != null) {
+        try {
+            Color(android.graphics.Color.parseColor(matchedCategory.colorHex))
+        } catch (e: Exception) {
+            Color.Gray
+        }
+    } else {
+        Color.Gray
+    }
+    val iconResId = matchedCategory?.iconResId
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1012,9 +1010,9 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Emoji + Category Info
+            // Left: Emoji/Icon + Category Info
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Emoji Box with category color
+                // Icon Box
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -1022,7 +1020,16 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
                         .background(categoryColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(emoji, fontSize = 20.sp)
+                    if (iconResId != null) {
+                        Icon(
+                            painter = painterResource(id = iconResId),
+                            contentDescription = null,
+                            tint = categoryColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Text(emoji, fontSize = 20.sp)
+                    }
                 }
                 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1034,8 +1041,9 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
                         color = TextPrimary,
                         fontSize = 15.sp
                     )
+                    val percentage = if (totalSpending > 0) (category.total.toFloat() / totalSpending * 100).toInt() else 0
                     Text(
-                        text = "${category.count} transactions",
+                        text = "$percentage% • ${category.count} transactions",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
@@ -1075,35 +1083,57 @@ fun EmptyBreakdownState() {
 
 // ============== ADD CATEGORY BUTTON ==============
 @Composable
-fun AddCategoryButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .border(
-                width = 2.dp,
-                color = TextHint.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
+fun DynamicLegend(categoryTotals: List<CategoryTotal>) {
+    // Show top 6 categories in legend
+    val topCategories = categoryTotals.take(6)
+    
+    // Rows of 3 items
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Add",
-                tint = TextHint,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Add Category",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextHint
-            )
+        val chunks = topCategories.chunked(3)
+        chunks.forEach { rowItems ->
+             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                rowItems.forEachIndexed { index, item ->
+                    // Lookup category dynamically for color match
+                    val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
+                        it.name.equals(item.category, ignoreCase = true) 
+                    }
+                    val color = try {
+                        if (cat != null) android.graphics.Color.parseColor(cat.colorHex) 
+                        else android.graphics.Color.GRAY
+                    } catch (e: Exception) { android.graphics.Color.GRAY }
+                    
+                    LegendItem(color = Color(color), label = item.category)
+                    
+                    if (index < rowItems.size - 1) Spacer(modifier = Modifier.width(16.dp))
+                }
+            }
         }
+    }
+}
+
+@Composable
+fun LegendItem(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp) // Slightly larger dot
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label, 
+            fontSize = 13.sp, // Increased from 11.sp
+            fontWeight = FontWeight.Bold,
+            color = TextHint
+        )
     }
 }
 
