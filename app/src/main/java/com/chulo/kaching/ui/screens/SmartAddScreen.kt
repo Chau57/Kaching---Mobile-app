@@ -535,21 +535,19 @@ fun ScanReceiptContent(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (hasPermission) {
-                    // Camera Preview
-                    AndroidView(
-                        factory = { ctx ->
-                            PreviewView(ctx).apply {
-                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        update = { previewView ->
-                            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-                            cameraProviderFuture.addListener({
+                    // Camera Preview - use remembered PreviewView to avoid rebinding
+                    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+                    
+                    // Bind camera only once when previewView is available
+                    LaunchedEffect(previewView) {
+                        val view = previewView ?: return@LaunchedEffect
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+                        cameraProviderFuture.addListener({
+                            try {
                                 val cameraProvider = cameraProviderFuture.get()
                                 
                                 val preview = Preview.Builder().build().also {
-                                    it.setSurfaceProvider(previewView.surfaceProvider)
+                                    it.setSurfaceProvider(view.surfaceProvider)
                                 }
                                 
                                 val capture = ImageCapture.Builder()
@@ -557,19 +555,27 @@ fun ScanReceiptContent(
                                     .build()
                                 imageCapture = capture
                                 
-                                try {
-                                    cameraProvider.unbindAll()
-                                    cameraProvider.bindToLifecycle(
-                                        lifecycleOwner,
-                                        CameraSelector.DEFAULT_BACK_CAMERA,
-                                        preview,
-                                        capture
-                                    )
-                                } catch (e: Exception) {
-                                    statusText = "Camera failed: ${e.message}"
-                                }
-                            }, ContextCompat.getMainExecutor(context))
-                        }
+                                cameraProvider.unbindAll()
+                                cameraProvider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    capture
+                                )
+                            } catch (e: Exception) {
+                                statusText = "Camera failed: ${e.message}"
+                            }
+                        }, ContextCompat.getMainExecutor(context))
+                    }
+                    
+                    AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).apply {
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                previewView = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
                     
                     // Receipt guide overlay

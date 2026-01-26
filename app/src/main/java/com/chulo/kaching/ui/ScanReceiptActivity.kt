@@ -125,7 +125,8 @@ class ScanReceiptActivity : AppCompatActivity() {
                 override fun onError(exception: ImageCaptureException) {
                     runOnUiThread {
                         binding.btnCapture.isEnabled = true
-                        binding.tvStatus.text = "Capture failed. Try again."
+                        binding.tvStatus.text = "Error: ${exception.message}"
+                        exception.printStackTrace()
                     }
                 }
             }
@@ -135,35 +136,30 @@ class ScanReceiptActivity : AppCompatActivity() {
     private fun processImage(bitmap: Bitmap) {
         lifecycleScope.launch {
             try {
-                val app = application as KachingApplication
-                val transaction = OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
+                // Fix: Move heavy OCR processing to background thread
+                val transaction = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val app = application as KachingApplication
+                    OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
+                }
                 
-                runOnUiThread {
-                    if (transaction != null) {
-                        // Save transaction
-                        lifecycleScope.launch {
-                            val app = application as KachingApplication
-                            app.repository.insert(transaction)
-                            
-                            runOnUiThread {
-                                Toast.makeText(
-                                    this@ScanReceiptActivity,
-                                    "Added: ${transaction.content} - ${transaction.amount}đ",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                finish()
-                            }
-                        }
-                    } else {
-                        binding.btnCapture.isEnabled = true
-                        binding.tvStatus.text = "No amount found. Try again."
-                    }
+                if (transaction != null) {
+                    // Save transaction
+                    val app = application as KachingApplication
+                    app.repository.insert(transaction)
+                    
+                    Toast.makeText(
+                        this@ScanReceiptActivity,
+                        "Added: ${transaction.content} - ${transaction.amount}đ",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    finish()
+                } else {
+                    binding.btnCapture.isEnabled = true
+                    binding.tvStatus.text = "No amount found. Try again."
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    binding.btnCapture.isEnabled = true
-                    binding.tvStatus.text = "Error: ${e.message}"
-                }
+                binding.btnCapture.isEnabled = true
+                binding.tvStatus.text = "Error: ${e.message}"
             }
         }
     }

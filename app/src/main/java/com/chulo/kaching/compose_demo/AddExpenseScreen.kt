@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -311,14 +312,31 @@ fun AddExpenseScreen(
                         fontSize = 13.sp
                     )
                     
+                    // Amount Logic
+                    fun formatAmount(value: String): String {
+                        if (value.isEmpty()) return ""
+                        // Remove existing non-digits to clean
+                        val cleanString = value.filter { it.isDigit() }
+                        // Parse and format
+                        return cleanString.toLongOrNull()?.let {
+                            java.text.NumberFormat.getNumberInstance(Locale.GERMANY).format(it)
+                        } ?: cleanString // Fallback or empty
+                    }
+                    
                     OutlinedTextField(
-                        value = amount,
-                        onValueChange = { amount = it.filter { c -> c.isDigit() } },
+                        value =  formatAmount(amount),
+                        onValueChange = { input -> 
+                            val clean = input.filter { it.isDigit() }
+                            // Limit length to avoid overflow
+                            if (clean.length <= 15) {
+                                amount = clean
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { 
                             Text("0", color = TextHint, fontSize = 28.sp, fontWeight = FontWeight.Bold) 
                         },
-                        suffix = { Text("đ", color = TextPrimary, fontSize = 20.sp) },
+                        suffix = { Text("đ", color = themeColor, fontSize = 20.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textStyle = LocalTextStyle.current.copy(
                             fontSize = 28.sp, 
@@ -332,13 +350,48 @@ fun AddExpenseScreen(
                         singleLine = true
                     )
                     
+                    // Amount Suggestions
+                    if (amount.isNotEmpty()) {
+                         val currentVal = amount.toLongOrNull() ?: 0L
+                         if (currentVal > 0) {
+                             val suggestions = if (currentVal < 1000) {
+                                 listOf(currentVal * 1000, currentVal * 10000, currentVal * 100000)
+                             } else {
+                                 listOf(currentVal * 10, currentVal * 100, currentVal * 1000)
+                             }
+                             
+                             // Filter out values >= 1 billion
+                             val validSuggestions = suggestions.filter { it < 1_000_000_000L }
+                             
+                             if (validSuggestions.isNotEmpty()) {
+                                 Row(
+                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                 ) {
+                                     validSuggestions.forEach { sugg ->
+                                         SuggestionChip(
+                                             onClick = { amount = sugg.toString() },
+                                             label = { Text(formatAmount(sugg.toString())) },
+                                             colors = SuggestionChipDefaults.suggestionChipColors(
+                                                 containerColor = Color.White,
+                                                 labelColor = themeColor
+                                             ),
+                                             border = BorderStroke(1.dp, themeColor.copy(alpha=0.5f))
+                                         )
+                                     }
+                                 }
+                                 Spacer(modifier = Modifier.height(8.dp))
+                             }
+                         }
+                    }
+                    
                     Divider(color = Color(0xFFEEEEEE))
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     // Note (moved above Category for AI classification)
                     Text("Note", color = TextSecondary, fontSize = 13.sp)
-                    
+
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     // AI Classification Logic
@@ -434,7 +487,40 @@ fun AddExpenseScreen(
                         listOf("business", "salary", "bonus")
                         
                     val priorityItems = priorityIds.mapNotNull { id -> categories.find { it.id == id } }
-                    val displayItems = remember(selectedCategory, isExpense) {
+                    
+                    // State to hold the override category for Slot 1
+                    // Logic: If selected category is not displayed in slots 2-3, show it at slot 1
+                    var overrideSlot1Category by remember { mutableStateOf<CategoryItem?>(null) }
+
+                    // Initial sync: If we opened in Edit Mode with a category that won't be visible in slots 2-3
+                    LaunchedEffect(initialEditData) {
+                         if (initialEditData != null && selectedCategory != null) {
+                             val p2 = priorityItems.getOrNull(1)
+                             val p3 = priorityItems.getOrNull(2)
+                             val visibleIds = listOfNotNull(p2?.id, p3?.id)
+                             if (!visibleIds.contains(selectedCategory!!.id)) {
+                                 overrideSlot1Category = selectedCategory
+                             }
+                         }
+                    }
+                    
+                    // Sync when selectedCategory changes - show at slot 1 if not visible in slots 2-3
+                    LaunchedEffect(selectedCategory) {
+                        if (selectedCategory != null) {
+                            val p2 = priorityItems.getOrNull(1)
+                            val p3 = priorityItems.getOrNull(2)
+                            val visibleIds = listOfNotNull(p2?.id, p3?.id)
+                            
+                            // If selected is NOT visible in slots 2-3, it becomes the override for slot 1
+                            if (!visibleIds.contains(selectedCategory!!.id)) {
+                                overrideSlot1Category = selectedCategory
+                            }
+                            // If selected IS visible in slots 2-3, no need to override slot 1
+                            // Keep existing override (don't clear it)
+                        }
+                    }
+
+                    val displayItems = remember(selectedCategory, isExpense, overrideSlot1Category) {
                         val items = ArrayList<CategoryItem>()
                         
                         // Parse priorities safely
@@ -442,24 +528,18 @@ fun AddExpenseScreen(
                         val p2 = priorityItems.getOrNull(1)
                         val p3 = priorityItems.getOrNull(2)
                         
-                        val current = selectedCategory
-                        // Check if current selection is one of the priority items (or null)
-                        val isCurrentPriority = current != null && priorityIds.contains(current.id)
-                        
-                        // Slot 1 Logic:
-                        // If selected category is NOT a priority item (and exists), show it here.
-                        // Otherwise show Priority 1.
-                        if (current != null && !isCurrentPriority) {
-                            items.add(current)
+                        // Slot 1: Show Override if exists, else Priority 1
+                        if (overrideSlot1Category != null) {
+                            items.add(overrideSlot1Category!!)
                         } else {
                             if (p1 != null) items.add(p1)
                         }
                         
-                        // Slot 2: Always Priority 2 (if exists)
-                        if (p2 != null) items.add(p2)
+                        // Slot 2: Always Priority 2 (if exists) AND if different from Slot 1 (for robustness)
+                        if (p2 != null && p2.id != items.firstOrNull()?.id) items.add(p2)
                         
-                        // Slot 3: Always Priority 3 (if exists)
-                        if (p3 != null) items.add(p3)
+                        // Slot 3: Always Priority 3 (if exists) AND if diff
+                        if (p3 != null && p3.id != items.firstOrNull()?.id && p3.id != items.getOrNull(1)?.id) items.add(p3)
                         
                         // Slot 4: Always "Other"
                         items.add(CategoryItem("action_more", "Other", R.drawable.ic_cat_grid, Color.Gray))
@@ -473,11 +553,6 @@ fun AddExpenseScreen(
                     ) {
                         displayItems.forEach { category ->
                             val isActionMore = category.id == "action_more"
-                            // If it's the 3rd item and it's our selected one (not in priority), clicking it should behave normally (select it)
-                            // But maybe clicking it again should open picker? 
-                            // User "click other -> show full".
-                            // If I click "Education" (Slot 3), it just stays selected.
-                            // To change, user clicks "Other".
                             
                             CategoryItemView(
                                 category = category,

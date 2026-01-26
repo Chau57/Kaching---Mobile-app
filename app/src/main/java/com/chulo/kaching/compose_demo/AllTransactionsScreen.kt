@@ -186,7 +186,7 @@ fun AllTransactionsScreen(
 private fun mapToDashboardTransaction(tx: TransactionDisplay): DashboardTransaction {
     val formatter = java.text.DecimalFormat("#,###")
     val amountStr = "${formatter.format(tx.amount)}đ"
-    val dateStr = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date(tx.timestamp))
+    val dateStr = java.text.SimpleDateFormat("HH:mm - dd/MM/yyyy", java.util.Locale.ENGLISH).format(java.util.Date(tx.timestamp))
     
     // Resolve helper info to get color/emoji
     val catInfo = getCategoryById(tx.category)
@@ -213,7 +213,7 @@ private fun formatCurrency(amount: Long): String {
 }
 
 private fun formatTransactionDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("dd MMMM yyyy", Locale.ENGLISH)
+    val sdf = SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.ENGLISH)
     return sdf.format(Date(timestamp))
 }
 

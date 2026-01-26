@@ -77,6 +77,32 @@ fun SettingsScreen() {
         
         Spacer(modifier = Modifier.height(16.dp))
         
+        // Profile Picture State
+        var profileImageBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        
+        // Load initial image
+        LaunchedEffect(Unit) {
+            profileImageBitmap = com.chulo.kaching.util.ImageUtils.loadProfileImage(context)
+        }
+        
+        // Image Picker
+        val photoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+        ) { uri: android.net.Uri? ->
+            if (uri != null) {
+                // Save and update
+                scope.launch {
+                    val savedPath = com.chulo.kaching.util.ImageUtils.saveImageToInternalStorage(context, uri)
+                    if (savedPath != null) {
+                        profileImageBitmap = com.chulo.kaching.util.ImageUtils.loadBitmapFromUri(context, uri)
+                        Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Failed to save image", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
         // Profile Card - Centered Avatar
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -99,7 +125,16 @@ fun SettingsScreen() {
                             .background(Color(0xFFE8E8E8)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("👤", fontSize = 48.sp)
+                        if (profileImageBitmap != null) {
+                            Image(
+                                bitmap = profileImageBitmap!!,
+                                contentDescription = "Profile",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text("👤", fontSize = 48.sp)
+                        }
                     }
                     // Camera Icon for changing avatar
                     Box(
@@ -108,7 +143,11 @@ fun SettingsScreen() {
                             .clip(CircleShape)
                             .background(Color(0xFF4CAF9D))
                             .clickable {
-                                Toast.makeText(context, "Change avatar feature coming soon!", Toast.LENGTH_SHORT).show()
+                                photoPickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -145,7 +184,11 @@ fun SettingsScreen() {
                 // Edit Profile Button
                 OutlinedButton(
                     onClick = {
-                        Toast.makeText(context, "Edit profile coming soon!", Toast.LENGTH_SHORT).show()
+                         photoPickerLauncher.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
                     },
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4CAF9D))
@@ -156,7 +199,7 @@ fun SettingsScreen() {
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit Profile", fontSize = 13.sp)
+                    Text("Change Picture", fontSize = 13.sp)
                 }
             }
         }

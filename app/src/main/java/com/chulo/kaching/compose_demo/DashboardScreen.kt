@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.chulo.kaching.data.WalletType
 import com.chulo.kaching.R
 
@@ -110,6 +112,13 @@ fun DashboardScreen(
 
 @Composable
 fun HeaderSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var profileImageBitmap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+         profileImageBitmap = com.chulo.kaching.util.ImageUtils.loadProfileImage(context)
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,7 +152,16 @@ fun HeaderSection() {
                     .clip(CircleShape)
                     .background(Color.White)
             ) {
-                Icon(Icons.Default.Person, contentDescription = "Profile", tint = TextPrimary)
+                if (profileImageBitmap != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = profileImageBitmap!!,
+                        contentDescription = "Profile",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Default.Person, contentDescription = "Profile", tint = TextPrimary)
+                }
             }
         }
     }

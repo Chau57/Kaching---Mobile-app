@@ -269,7 +269,7 @@ fun DashboardScreenWithViewModel(
 fun Transaction.toDashboardTransaction(): DashboardTransaction {
     val formatter = java.text.DecimalFormat("#,###")
     val amountStr = "${formatter.format(this.amount)}đ"
-    val dateStr = SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(this.timestamp))
+    val dateStr = SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.getDefault()).format(Date(this.timestamp))
     
     // Find category from global adapter list by name to get correct icon/color
     val matchedCategory = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
