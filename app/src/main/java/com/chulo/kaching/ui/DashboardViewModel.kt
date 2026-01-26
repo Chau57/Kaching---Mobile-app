@@ -29,6 +29,12 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
 
     val allTransactions: StateFlow<List<Transaction>> = repository.allTransactions
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val cashBalance: StateFlow<Long> = repository.getWalletBalance(com.chulo.kaching.data.WalletType.CASH)
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
+
+    val digitalBalance: StateFlow<Long> = repository.getWalletBalance(com.chulo.kaching.data.WalletType.DIGITAL)
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
 }
 
 /**

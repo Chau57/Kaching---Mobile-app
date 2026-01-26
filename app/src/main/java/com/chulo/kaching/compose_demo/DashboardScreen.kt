@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chulo.kaching.data.WalletType
+import com.chulo.kaching.R
 
 @Preview(showBackground = true)
 @Composable
@@ -47,7 +49,10 @@ fun DashboardScreen(
     expense: Long,
     transactions: List<DashboardTransaction>,
     onSeeAllClick: () -> Unit = {},
-    onTransactionClick: (DashboardTransaction) -> Unit = {}
+    onTransactionClick: (DashboardTransaction) -> Unit = {},
+    onBalanceCardClick: () -> Unit = {},
+    onIncomeCardClick: () -> Unit = {},
+    onExpenseCardClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -64,10 +69,15 @@ fun DashboardScreen(
                 HeaderSection()
             }
             item {
-                BalanceCard(balance)
+                BalanceCard(balance, onClick = onBalanceCardClick)
             }
             item {
-                IncomeExpenseRow(income, expense)
+                IncomeExpenseRow(
+                    income = income,
+                    expense = expense,
+                    onIncomeClick = onIncomeCardClick,
+                    onExpenseClick = onExpenseCardClick
+                )
             }
             item {
                 Row(
@@ -92,7 +102,7 @@ fun DashboardScreen(
                 }
             }
             items(transactions) { transaction ->
-                TransactionItem(transaction, onClick = { onTransactionClick(transaction) })
+                SharedTransactionItem(transaction, onClick = { onTransactionClick(transaction) })
             }
         }
     }
@@ -139,8 +149,9 @@ fun HeaderSection() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BalanceCard(balance: Long) {
+fun BalanceCard(balance: Long, onClick: () -> Unit = {}) {
     val gradientInfo = Brush.horizontalGradient(
         colors = listOf(GradientStart, GradientEnd)
     )
@@ -151,7 +162,8 @@ fun BalanceCard(balance: Long) {
             .fillMaxWidth()
             .height(200.dp), // Slightly taller
         shape = RoundedCornerShape(28.dp), // Softer corners
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        onClick = onClick
     ) {
         Box(
             modifier = Modifier
@@ -215,7 +227,12 @@ fun BalanceCard(balance: Long) {
 }
 
 @Composable
-fun IncomeExpenseRow(income: Long, expense: Long) {
+fun IncomeExpenseRow(
+    income: Long,
+    expense: Long,
+    onIncomeClick: () -> Unit = {},
+    onExpenseClick: () -> Unit = {}
+) {
     val formatter = java.text.NumberFormat.getNumberInstance(java.util.Locale.US)
     
     Row(
@@ -227,31 +244,36 @@ fun IncomeExpenseRow(income: Long, expense: Long) {
             amount = formatter.format(income) + "đ",
             icon = Icons.Default.ArrowUpward,
             iconColor = LegacyIncome,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            onClick = onIncomeClick
         )
         FinanceInfoCard(
             title = "Expense",
             amount = formatter.format(expense) + "đ",
             icon = Icons.Default.ArrowDownward,
             iconColor = LegacyExpense,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            onClick = onExpenseClick
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceInfoCard(
     title: String,
     amount: String,
     icon: ImageVector,
     iconColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier.padding(16.dp)

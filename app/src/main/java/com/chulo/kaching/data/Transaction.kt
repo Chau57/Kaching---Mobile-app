@@ -37,5 +37,12 @@ data class Transaction(
     val remoteId: String? = null,
     val userId: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+    
+    /** Type of wallet used for this transaction */
+    val walletType: WalletType = WalletType.CASH
 )
+
+enum class WalletType {
+    CASH, DIGITAL
+}

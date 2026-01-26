@@ -115,4 +115,22 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
     fun getByDateRange(startTime: Long, endTime: Long): Flow<List<Transaction>> {
         return transactionDao.getTransactionsByDateRange(startTime, endTime)
     }
+
+    // ==================== WALLET SPECIFIC ====================
+
+    fun getWalletBalance(type: WalletType): Flow<Long> {
+        return transactionDao.getTotalBalanceByWallet(type)
+    }
+
+    fun getWalletIncome(type: WalletType): Flow<Long> {
+        return transactionDao.getTotalIncomeByWallet(type)
+    }
+
+    fun getWalletExpense(type: WalletType): Flow<Long> {
+        return transactionDao.getTotalExpenseByWallet(type)
+    }
+
+    fun getWalletTransactions(type: WalletType): Flow<List<Transaction>> {
+        return transactionDao.getTransactionsByWallet(type)
+    }
 }

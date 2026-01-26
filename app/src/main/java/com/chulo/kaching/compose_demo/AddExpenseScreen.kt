@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.scale
 import com.chulo.kaching.R
+import com.chulo.kaching.data.WalletType
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.launch
@@ -112,7 +113,8 @@ data class EditTransactionData(
     val note: String = "",
     val categoryId: String = "food",
     val isExpense: Boolean = true,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val walletType: WalletType = WalletType.CASH
 )
 
 data class AIClassificationResult(
@@ -130,7 +132,7 @@ fun AddExpenseScreenPreview() {
     KachingComposeTheme {
         AddExpenseScreen(
             onClose = {},
-            onSave = { _, _, _, _, _ -> },
+            onSave = { _, _, _, _, _, _ -> },
             onShowCategoryPicker = {}
         )
     }
@@ -139,7 +141,7 @@ fun AddExpenseScreenPreview() {
 @Composable
 fun AddExpenseScreen(
     onClose: () -> Unit,
-    onSave: (amount: Long, note: String, category: String, isExpense: Boolean, timestamp: Long) -> Unit,
+    onSave: (amount: Long, note: String, category: String, isExpense: Boolean, timestamp: Long, walletType: WalletType) -> Unit,
     onShowCategoryPicker: (Boolean) -> Unit,
     onAutoClassifyToggle: (Boolean, String) -> Unit = { _, _ -> },
     onDescriptionChanged: (String) -> Unit = {},
@@ -150,6 +152,7 @@ fun AddExpenseScreen(
     classificationResult: AIClassificationResult? = null
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
+    var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
     var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "") }
     var note by remember { mutableStateOf(initialEditData?.note ?: "") }
     
@@ -243,7 +246,7 @@ fun AddExpenseScreen(
                     onClick = {
                         val amountValue = amount.toLongOrNull() ?: 0L
                         if (amountValue > 0 && selectedCategory != null) {
-                            onSave(amountValue, note, selectedCategory!!.id, isExpense, selectedDate)
+                            onSave(amountValue, note, selectedCategory!!.id, isExpense, selectedDate, selectedWalletType)
                         }
                     },
                     modifier = Modifier
@@ -294,6 +297,10 @@ fun AddExpenseScreen(
                         hasUserSwitchedTab = true
                         isExpense = newValue
                     })
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Wallet Selector moved to bottom
                     
                     Spacer(modifier = Modifier.height(20.dp))
                     
@@ -409,10 +416,10 @@ fun AddExpenseScreen(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.AutoFixHigh,
+                                    Icons.Outlined.AutoAwesome,
                                     contentDescription = "AI Classify",
-                                    tint = themeColor,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = TextSecondary, // SImpler gray color
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -487,6 +494,14 @@ fun AddExpenseScreen(
                             )
                         }
                     }
+                    
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Wallet Source (Menu Style)
+                    WalletSelectorMenu(
+                        selectedWallet = selectedWalletType,
+                        onWalletSelected = { selectedWalletType = it }
+                    )
                     
                     Spacer(modifier = Modifier.height(20.dp))
                     
@@ -667,3 +682,87 @@ fun showDatePicker(context: Context, currentDate: Long, isExpense: Boolean = tru
 
 // Keep old constant name for compatibility
 val defaultCategories = expenseCategories
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WalletSelectorMenu(
+    selectedWallet: WalletType,
+    onWalletSelected: (WalletType) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val iconRes = if (selectedWallet == WalletType.DIGITAL) R.drawable.ic_digital else R.drawable.ic_cash
+    val label = if (selectedWallet == WalletType.DIGITAL) "Digital Wallet" else "Cash Wallet"
+    val color = if (selectedWallet == WalletType.DIGITAL) Color(0xFF4CAF50) else Color(0xFFFFB300)
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor() // Ensures menu attaches here
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Wallet", color = TextSecondary, fontSize = 13.sp)
+            Spacer(modifier = Modifier.weight(1f))
+            
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+        }
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Color.White)
+        ) {
+            DropdownMenuItem(
+                text = { Text("Cash Wallet") },
+                onClick = { 
+                    onWalletSelected(WalletType.CASH)
+                    expanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_cash),
+                        contentDescription = null,
+                        tint = Color(0xFFFFB300),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Digital Wallet") },
+                onClick = { 
+                    onWalletSelected(WalletType.DIGITAL)
+                    expanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_digital),
+                        contentDescription = null,
+                        tint = Color(0xFF4CAF50),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+        }
+    }
+}

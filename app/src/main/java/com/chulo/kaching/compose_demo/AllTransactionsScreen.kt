@@ -23,6 +23,7 @@ import com.chulo.kaching.R
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.chulo.kaching.data.WalletType
 
 // Transaction data class for display
 data class TransactionDisplay(
@@ -32,7 +33,8 @@ data class TransactionDisplay(
     val amount: Long,
     val isExpense: Boolean,
     val timestamp: Long,
-    val iconResId: Int = R.drawable.ic_cat_grid
+    val iconResId: Int = R.drawable.ic_cat_grid,
+    val walletType: WalletType = WalletType.CASH
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,6 +129,11 @@ fun AllTransactionsScreen(
                 }
             }
 
+            // Expense Items (show first 3)
+            items(expenses.take(3)) { transaction ->
+                val dashTrans = mapToDashboardTransaction(transaction)
+                SharedTransactionItem(
+                    transaction = dashTrans,
             // Expense Items
             val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
             items(displayedExpenses) { transaction ->
@@ -160,6 +167,11 @@ fun AllTransactionsScreen(
                 }
             }
 
+            // Income Items (show first 3)
+            items(incomes.take(3)) { transaction ->
+                val dashTrans = mapToDashboardTransaction(transaction)
+                SharedTransactionItem(
+                    transaction = dashTrans,
             // Income Items
             val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
             items(displayedIncomes) { transaction ->
@@ -178,79 +190,29 @@ fun AllTransactionsScreen(
     }
 }
 
-@Composable
-fun TransactionItemCard(
-    transaction: TransactionDisplay,
-    amountColor: Color,
-    onClick: () -> Unit
-) {
-    val TextPrimary = Color(0xFF1A1A2E)
-    val TextSecondary = Color(0xFF6B7280)
-    val IconBackground = Color(0xFFF5F5F5)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Category Icon
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(IconBackground),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = transaction.iconResId),
-                    contentDescription = transaction.category,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Name and Date
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = transaction.name,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    maxLines = 1
-                )
-                Text(
-                    text = formatTransactionDate(transaction.timestamp),
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-            }
-
-            // Amount
-            Text(
-                text = if (transaction.isExpense) {
-                    "-${formatCurrency(transaction.amount)}"
-                } else {
-                    "+${formatCurrency(transaction.amount)}"
-                },
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = amountColor
-            )
-        }
-    }
+// Helper to map legacy TransactionDisplay to shared DashboardTransaction
+private fun mapToDashboardTransaction(tx: TransactionDisplay): DashboardTransaction {
+    val formatter = java.text.DecimalFormat("#,###")
+    val amountStr = "${formatter.format(tx.amount)}đ"
+    val dateStr = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date(tx.timestamp))
+    
+    // Resolve helper info to get color/emoji
+    val catInfo = getCategoryById(tx.category)
+    
+    return DashboardTransaction(
+        id = tx.id.toInt(),
+        title = tx.name,
+        amount = amountStr,
+        rawAmount = tx.amount,
+        date = dateStr,
+        emoji = catInfo.emoji,
+        color = catInfo.color,
+        isExpense = tx.isExpense,
+        content = tx.name,
+        category = tx.category,
+        timestamp = tx.timestamp,
+        walletType = tx.walletType
+    )
 }
 
 private fun formatCurrency(amount: Long): String {
@@ -267,14 +229,14 @@ private fun formatTransactionDate(timestamp: Long): String {
 @Composable
 fun AllTransactionsScreenPreview() {
     val sampleExpenses = listOf(
-        TransactionDisplay(1, "Grocery Shopping", "shopping", 30049, true, System.currentTimeMillis(), R.drawable.ic_cat_bag),
-        TransactionDisplay(2, "Pay to Employees", "salary", 1240000, true, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_salary),
-        TransactionDisplay(3, "Health Expenditures", "health", 28000, true, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_heart)
+        TransactionDisplay(1L, "Grocery Shopping", "shopping", 30049L, true, System.currentTimeMillis(), R.drawable.ic_cat_bag),
+        TransactionDisplay(2L, "Pay to Employees", "salary", 1240000L, true, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_salary),
+        TransactionDisplay(3L, "Health Expenditures", "health", 28000L, true, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_heart)
     )
     val sampleIncomes = listOf(
-        TransactionDisplay(4, "Rental Income", "housing", 650000, false, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_house),
-        TransactionDisplay(5, "Business Income", "business", 430000, false, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_chart),
-        TransactionDisplay(6, "Payment from Eric", "general", 128000, false, System.currentTimeMillis() - 259200000, R.drawable.ic_cat_grid)
+        TransactionDisplay(4L, "Rental Income", "housing", 650000L, false, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_house),
+        TransactionDisplay(5L, "Business Income", "business", 430000L, false, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_chart),
+        TransactionDisplay(6L, "Payment from Eric", "general", 128000L, false, System.currentTimeMillis() - 259200000, R.drawable.ic_cat_grid)
     )
 
     AllTransactionsScreen(
