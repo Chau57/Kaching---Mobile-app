@@ -1,0 +1,336 @@
+package com.chulo.kaching.ui.screens
+
+import android.app.AlertDialog
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chulo.kaching.KachingApplication
+import com.chulo.kaching.R
+import com.chulo.kaching.util.LocaleHelper
+import com.chulo.kaching.util.NotificationPermissionHelper
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    
+    // Notification Status State
+    var isNotificationEnabled by remember { 
+        mutableStateOf(NotificationPermissionHelper.isNotificationListenerEnabled(context)) 
+    }
+    
+    // AI Status State
+    var aiStatusText by remember { mutableStateOf("Loading...") }
+    val app = context.applicationContext as KachingApplication
+    
+    LaunchedEffect(Unit) {
+        val classifier = app.categoryClassifier
+        val isGemini = classifier.isGeminiConfigured()
+        val isTFLite = classifier.isTFLiteModelReady()
+        
+        aiStatusText = when {
+            isTFLite -> "🚀 On-device model ready"
+            isGemini -> "☁️ Gemini configured"
+            else -> "⚠️ Not configured"
+        }
+        
+        // Refresh notification status
+        isNotificationEnabled = NotificationPermissionHelper.isNotificationListenerEnabled(context)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFFAFAFA))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        // Header
+        Text(
+            text = "Settings",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Black
+        )
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        // Profile Card - Centered Avatar
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Large Centered Avatar with Camera Overlay
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFE8E8E8)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("👤", fontSize = 48.sp)
+                    }
+                    // Camera Icon for changing avatar
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF4CAF9D))
+                            .clickable {
+                                Toast.makeText(context, "Change avatar feature coming soon!", Toast.LENGTH_SHORT).show()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CameraAlt,
+                            contentDescription = "Change Avatar",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Username
+                Text(
+                    text = "Alex Johnson",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = Color.Black
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                // Email
+                Text(
+                    text = "alex.j@example.com",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                // Edit Profile Button
+                OutlinedButton(
+                    onClick = {
+                        Toast.makeText(context, "Edit profile coming soon!", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4CAF9D))
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Edit",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Edit Profile", fontSize = 13.sp)
+                }
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        Text(
+            text = "Preferences",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Gray,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        // Settings List
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column {
+                SettingsItem(
+                    icon = Icons.Outlined.Notifications,
+                    title = "Bank Notifications",
+                    subtitle = if (isNotificationEnabled) "✅ Active" else "⚠️ Action Required",
+                    onClick = {
+                        NotificationPermissionHelper.openNotificationListenerSettings(context)
+                        Toast.makeText(context, "Find 'Kaching' and enable it", Toast.LENGTH_LONG).show()
+                    }
+                )
+                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                
+                SettingsItem(
+                    icon = Icons.Outlined.Language,
+                    title = "Language",
+                    subtitle = LocaleHelper.getLanguageDisplayName(context),
+                    onClick = {
+                        // For simplicity, just toggle or show toast as recreate is needed
+                        Toast.makeText(context, "Language switch requires restart (Not fully impl in Compose demo)", Toast.LENGTH_SHORT).show()
+                    }
+                )
+                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                
+                SettingsItem(
+                    icon = Icons.Outlined.SmartToy,
+                    title = "AI Settings",
+                    subtitle = aiStatusText,
+                    onClick = {
+                        Toast.makeText(context, "AI Config: $aiStatusText", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        // About
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column {
+                SettingsItem(
+                    icon = Icons.Outlined.Info,
+                    title = "About Kaching",
+                    subtitle = "Version 1.0.0",
+                    onClick = {}
+                )
+                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                SettingsItem(
+                    icon = Icons.Outlined.Policy,
+                    title = "Privacy Policy",
+                    subtitle = null,
+                    onClick = {}
+                )
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        // Logout Button
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    Toast.makeText(context, "Logout clicked!", Toast.LENGTH_SHORT).show()
+                    // TODO: Implement actual logout logic
+                },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF5F5)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Logout,
+                    contentDescription = "Logout",
+                    tint = Color(0xFFE53935),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Log Out",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFE53935)
+                )
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        // App version footer
+        Text(
+            text = "Kaching v1.0.0 • Made with 💚",
+            fontSize = 12.sp,
+            color = Color.Gray,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun SettingsItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color(0xFF5C6BC0),
+            modifier = Modifier.size(24.dp)
+        )
+        
+        Spacer(modifier = Modifier.width(16.dp))
+        
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            }
+        }
+        
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = Color.Gray
+        )
+    }
+}

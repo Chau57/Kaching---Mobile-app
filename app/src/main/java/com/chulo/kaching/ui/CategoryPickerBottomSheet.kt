@@ -37,48 +37,57 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
     }
     
     private fun setupRecyclerView() {
+        val isExpense = arguments?.getBoolean(ARG_IS_EXPENSE, true) ?: true
+        
         // Build Grouped Data
         val items = mutableListOf<CategoryGridAdapter.ListItem>()
         
-        // Group 1: Living Expenses (Chi tiêu - sinh hoạt) - Orange
-        items.add(CategoryGridAdapter.ListItem.Header("Living Expenses", android.graphics.Color.parseColor("#FF9800")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("food")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("transport")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("bills")))
-        
-        // Group 2: Incurred Expenses (Chi phí phát sinh) - Yellow
-        items.add(CategoryGridAdapter.ListItem.Header("Incurred Expenses", android.graphics.Color.parseColor("#FFC107")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("shopping")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("entertainment")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("beauty")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("health")))
-        
-        // Group 3: Fixed Expenses (Chi phí cố định) - Blue
-        items.add(CategoryGridAdapter.ListItem.Header("Fixed Expenses", android.graphics.Color.parseColor("#2196F3")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("education")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("family")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("pets")))
-        
-        // Group 4: Others
-        items.add(CategoryGridAdapter.ListItem.Header("Others", android.graphics.Color.parseColor("#9E9E9E")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("travel")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("gifts")))
-        items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("general")))
+        if (isExpense) {
+            // Group 1: Daily Expenses - Orange
+            items.add(CategoryGridAdapter.ListItem.Header("Daily Expenses", android.graphics.Color.parseColor("#FF9800")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("supermarket")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("dining")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("transport")))
+            
+            // Group 2: Incidental Expenses - Yellow
+            items.add(CategoryGridAdapter.ListItem.Header("Incidental Expenses", android.graphics.Color.parseColor("#FFC107")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("shopping")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("entertainment")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("beauty")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("health")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("charity")))
+            
+            // Group 3: Fixed Expenses - Blue
+            items.add(CategoryGridAdapter.ListItem.Header("Fixed Expenses", android.graphics.Color.parseColor("#2196F3")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("bills")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("housing")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("education")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("family")))
+            
+            // Group 4: Investment - Green
+             items.add(CategoryGridAdapter.ListItem.Header("Investment", android.graphics.Color.parseColor("#4CAF50")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("invest")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("study")))
+            
+        } else {
+            // INCOME CATEGORIES
+            items.add(CategoryGridAdapter.ListItem.Header("Income Sources", android.graphics.Color.parseColor("#4CAF50")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("debt")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("business")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("profit")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("bonus")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("allowance")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("salary")))
+            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("income"))) // Generic Income
+        }
 
         val adapter = CategoryGridAdapter(items) { category ->
             onCategorySelected?.invoke(category)
             dismiss()
         }
         
-        val layoutManager = GridLayoutManager(requireContext(), 4)
-        layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int {
-                return when (adapter.getItemViewType(position)) {
-                    CategoryGridAdapter.TYPE_HEADER -> 4 // Full width
-                    else -> 1 // Single column
-                }
-            }
-        }
+        val layoutManager = GridLayoutManager(requireContext(), 1)
+        // No need for spanSizeLookup as all items are full width (span 1 of 1)
         
         binding.rvCategories.apply {
             this.layoutManager = layoutManager
@@ -112,9 +121,14 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
     
     companion object {
         const val TAG = "CategoryPickerBottomSheet"
+        private const val ARG_IS_EXPENSE = "is_expense"
         
-        fun newInstance(): CategoryPickerBottomSheet {
-            return CategoryPickerBottomSheet()
+        fun newInstance(isExpense: Boolean = true): CategoryPickerBottomSheet {
+            val fragment = CategoryPickerBottomSheet()
+            val args = Bundle()
+            args.putBoolean(ARG_IS_EXPENSE, isExpense)
+            fragment.arguments = args
+            return fragment
         }
     }
 }

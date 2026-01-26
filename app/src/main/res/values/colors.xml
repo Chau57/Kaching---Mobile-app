@@ -110,6 +110,10 @@
     <color name="md_theme_light_onPrimary">#FFFFFF</color>
     <color name="md_theme_light_primaryContainer">#FFD9E2</color>
     <color name="md_theme_light_onPrimaryContainer">#3E001D</color>
+    
+    <!-- Dynamic Theme Colors -->
+    <color name="expense_pink">#E91E63</color>
+    <color name="income_green">#4CAF50</color>
     <color name="md_theme_light_secondary">#FFB366</color>
     <color name="md_theme_light_onSecondary">#FFFFFF</color>
     <color name="md_theme_light_secondaryContainer">#FFE0C0</color>

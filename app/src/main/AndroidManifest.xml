@@ -59,6 +59,18 @@
             android:exported="false"
             android:theme="@style/Theme.Kaching" />
 
+        <!-- Compose Demo Activity -->
+        <activity
+            android:name=".compose_demo.ComposeDashboardActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Kaching" />
+
+        <!-- All Transactions Activity -->
+        <activity
+            android:name=".compose_demo.AllTransactionsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Kaching" />
+
         <!-- SMS Receiver -->
         <receiver
             android:name=".services.SMSReceiver"
