@@ -19,6 +19,13 @@ class KachingApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val database: AppDatabase by lazy { AppDatabase.getDatabase(this) }
+    
+    // Auth & Sync
+    val authRepository: com.chulo.kaching.data.AuthRepository by lazy { com.chulo.kaching.data.AuthRepository() }
+    val syncManager: com.chulo.kaching.data.SyncManager by lazy { 
+        com.chulo.kaching.data.SyncManager(database, authRepository) 
+    }
+    
     val repository: TransactionRepository by lazy { TransactionRepository(database.transactionDao()) }
     
     /** Category Label DAO for ML training data */
@@ -38,9 +45,27 @@ class KachingApplication : Application() {
         super.onCreate()
         instance = this
 
-        // Initialize classifier in background
+        // Initialize logic in background
         applicationScope.launch(Dispatchers.IO) {
             categoryClassifier.initialize()
+            
+            // Start background sync loop
+            startSyncLoop()
+        }
+    }
+    
+    private suspend fun startSyncLoop() {
+        while (true) {
+            try {
+                if (authRepository.currentUserId != null) {
+                    syncManager.syncTransactions(this@KachingApplication)
+                    syncManager.syncGlobalLabels()
+                }
+            } catch (e: Exception) {
+                // Ignore sync errors and retry later
+            }
+            // Sync every 5 minutes
+            kotlinx.coroutines.delay(5 * 60 * 1000L)
         }
     }
     

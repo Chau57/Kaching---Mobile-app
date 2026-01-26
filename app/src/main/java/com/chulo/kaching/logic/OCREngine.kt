@@ -39,7 +39,17 @@ object OCREngine {
      * @param bitmap The receipt image
      * @return Transaction if extraction successful, null otherwise
      */
-    suspend fun processReceiptImage(bitmap: Bitmap): Transaction? {
+    /**
+     * Process receipt image and extract transaction.
+     * 
+     * @param bitmap The receipt image
+     * @param classifier AI classifier manager
+     * @return Transaction if extraction successful, null otherwise
+     */
+    suspend fun processReceiptImage(
+        bitmap: Bitmap,
+        classifier: com.chulo.kaching.logic.CategoryClassifierManager
+    ): Transaction? {
         val extractedText = recognizeText(bitmap)
         if (extractedText.isBlank()) return null
         
@@ -47,12 +57,18 @@ object OCREngine {
         if (amount == null || amount == 0L) return null
         
         val content = extractMerchant(extractedText) ?: "Receipt Scan"
-        val category = ParsingEngine.run { detectCategory(extractedText) }
+        
+        // Use AI classification (Offline/TFLite priority)
+        val classification = classifier.classifyTransaction(
+            text = "$content $extractedText", // Context helps
+            preferOnline = false,
+            allowGemini = true // Apps usually have internet, receipts trigger manually
+        )
         
         return Transaction(
             amount = amount,
             content = content,
-            category = category,
+            category = classification.categoryName,
             source = TransactionSource.OCR,
             rawBody = extractedText,
             isExpense = true

@@ -39,6 +39,9 @@ interface CategoryLabelDao {
     @Query("SELECT * FROM category_labels WHERE userConfirmed = 1")
     suspend fun getConfirmedLabelsSync(): List<CategoryLabel>
 
+    @Query("SELECT * FROM category_labels WHERE inputText = :inputText LIMIT 1")
+    suspend fun getLabelByInputText(inputText: String): CategoryLabel?
+
     @Query("DELETE FROM category_labels")
     suspend fun deleteAll()
 
@@ -53,6 +56,12 @@ interface CategoryLabelDao {
         ORDER BY count DESC
     """)
     fun getCategoryDistribution(): Flow<List<CategoryDistribution>>
+
+    /**
+     * Gets the most recent labels for correction rate analysis.
+     */
+    @Query("SELECT * FROM category_labels ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentLabels(limit: Int): List<CategoryLabel>
 }
 
 /**

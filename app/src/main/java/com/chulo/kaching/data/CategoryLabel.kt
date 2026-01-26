@@ -31,6 +31,12 @@ data class CategoryLabel(
     val userConfirmed: Boolean = false,
 
     /** Timestamp when the label was created */
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+
+    // Sync Fields
+    val remoteId: String? = null,
+    val userId: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
 )
 

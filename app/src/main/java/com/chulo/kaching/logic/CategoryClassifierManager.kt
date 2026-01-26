@@ -54,9 +54,43 @@ class CategoryClassifierManager(
     }
 
     enum class ClassificationSource {
+        RULES,    // Quick keyword rules
         TFLITE,   // On-device model
         GEMINI,   // Cloud API
         FALLBACK  // Failed/uncategorized
+    }
+
+    /**
+     * Quick rules for instant keyword-based classification.
+     * These bypass ML entirely for obvious cases.
+     */
+    private val QUICK_RULES: Map<List<String>, String> = mapOf(
+        listOf("grab", "gojek", "uber", "taxi", "xe om", "be", "xanh sm") to "transport",
+        listOf("shopee", "lazada", "tiki", "sendo", "amazon") to "shopping",
+        listOf("dien", "nuoc", "internet", "wifi", "gas", "fpt", "vnpt", "viettel") to "bills",
+        listOf("netflix", "spotify", "youtube", "game", "steam", "cgv", "lotte") to "entertainment",
+        listOf("highlands", "starbucks", "phuc long", "the coffee house") to "food"
+    )
+
+    /**
+     * Attempts quick classification using keyword rules.
+     * Returns null if no rule matches.
+     */
+    private fun quickClassify(text: String): ClassificationResult? {
+        val lower = text.lowercase()
+        for ((keywords, categoryId) in QUICK_RULES) {
+            if (keywords.any { lower.contains(it) }) {
+                val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == categoryId }
+                return ClassificationResult(
+                    categoryId = categoryId,
+                    categoryName = category?.name ?: categoryId,
+                    confidence = 0.95f,
+                    source = ClassificationSource.RULES,
+                    isConfident = true
+                )
+            }
+        }
+        return null
     }
 
     /**
@@ -79,13 +113,27 @@ class CategoryClassifierManager(
      * @param text Transaction description to classify
      * @param preferOnline Force using Gemini even if TFLite is available
      */
+    /**
+     * Classifies transaction text using the best available method.
+     *
+     * @param text Transaction description to classify
+     * @param preferOnline Force using Gemini even if TFLite is available
+     * @param allowGemini Whether to allow calling Gemini API (online)
+     */
     suspend fun classifyTransaction(
         text: String,
-        preferOnline: Boolean = false
+        preferOnline: Boolean = false,
+        allowGemini: Boolean = true
     ): ClassificationResult = withContext(Dispatchers.IO) {
 
         if (text.isBlank()) {
             return@withContext ClassificationResult.uncategorized("Empty text")
+        }
+
+        // Strategy 0: Quick keyword rules (instant, zero-cost)
+        quickClassify(text)?.let { result ->
+            Log.d(TAG, "Quick rules classification: ${result.categoryId}")
+            return@withContext result
         }
 
         // Strategy 1: Try TFLite first (unless preferOnline)
@@ -105,12 +153,12 @@ class CategoryClassifierManager(
             }
 
             if (result != null) {
-                Log.d(TAG, "TFLite confidence too low (${result.confidence}), trying Gemini")
+                Log.d(TAG, "TFLite confidence too low (${result.confidence})")
             }
         }
 
-        // Strategy 2: Try Gemini API
-        if (geminiClassifier.isApiKeyConfigured()) {
+        // Strategy 2: Try Gemini API (if allowed)
+        if (allowGemini && geminiClassifier.isApiKeyConfigured()) {
             Log.d(TAG, "Calling Gemini API for text: $text")
             val geminiResult = geminiClassifier.classifyTransaction(text)
             val result = geminiResult.getOrNull()

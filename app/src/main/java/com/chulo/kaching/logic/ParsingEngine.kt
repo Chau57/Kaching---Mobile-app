@@ -53,7 +53,10 @@ object ParsingEngine {
         "com.acb.acbmobile" to "ACB",
         "com.vietinbank.ipay" to "VietinBank",
         "vn.com.vietinbank.ipay" to "VietinBank",
-        "com.vnpay.vietinbank" to "VietinBank"
+        "com.vnpay.vietinbank" to "VietinBank",
+        "com.shopee.vn" to "Shopee",
+        "vn.com.vng.zalopay" to "ZaloPay",
+        "com.viettel.viettelpay" to "Viettel Money"
     )
     
     // ==================== CATEGORY KEYWORDS ====================
@@ -341,11 +344,20 @@ object ParsingEngine {
             return it.groupValues[1].trim()
         }
         
+        // Shopee/Delivery patterns
+        // "Đơn hàng 230125... đã được giao thành công" -> "Đơn hàng 230125..."
+        if (text.contains("Shopee", ignoreCase = true) || text.contains("đơn hàng", ignoreCase = true)) {
+            val orderMatch = """(Đơn hàng .+?)(?:đã|detected|giao|thành công|$)""".toRegex(RegexOption.IGNORE_CASE).find(text)
+            orderMatch?.let { return it.groupValues[1].trim() }
+        }
+        
         // Try to find content after common separators
         val contentPatterns = listOf(
             """ND:?\s*(.+?)(?:\.|;|$)""".toRegex(),       // ND: content
             """Nội dung:?\s*(.+?)(?:\.|;|$)""".toRegex(), // Nội dung: content
-            """cho\s+(.+?)(?:\s+số|\.|;|$)""".toRegex()   // cho [merchant]
+            """cho\s+(.+?)(?:\s+số|\.|;|$)""".toRegex(),   // cho [merchant]
+            """đến\s+(.+?)(?:\s+số|\.|;|$)""".toRegex(),   // đến [merchant]
+            """tại\s+(.+?)(?:\s+số|\.|;|$)""".toRegex()    // tại [merchant]
         )
         
         for (pattern in contentPatterns) {

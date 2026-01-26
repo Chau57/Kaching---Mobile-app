@@ -39,10 +39,22 @@ interface TransactionDao {
     /** Get all transactions ordered by timestamp (newest first) */
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
+
+    /** Get all transactions synchronously for SyncManager */
+    @Query("SELECT * FROM transactions")
+    suspend fun getAllTransactionsSync(): List<Transaction>
+
+    /** Get transactions that need syncing (new or modified) */
+    @Query("SELECT * FROM transactions WHERE remoteId IS NULL OR updatedAt > :lastSyncTime")
+    suspend fun getUnsyncedTransactions(lastSyncTime: Long): List<Transaction>
     
     /** Get transaction by ID */
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransactionById(id: Int): Transaction?
+
+    /** Get transaction by Remote ID */
+    @Query("SELECT * FROM transactions WHERE remoteId = :remoteId")
+    suspend fun getTransactionByRemoteId(remoteId: String): Transaction?
     
     /** Get transactions within a date range */
     @Query("SELECT * FROM transactions WHERE timestamp BETWEEN :startTime AND :endTime ORDER BY timestamp DESC")

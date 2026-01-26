@@ -361,7 +361,7 @@ class AddExpenseActivity : AppCompatActivity() {
                 // Trigger classification if there's already text
                 val text = binding.etDescription.text.toString()
                 if (text.length >= 3) {
-                    triggerAutoClassify(text)
+                    triggerAutoClassify(text, allowGemini = false)
                 }
             } else {
                 // Reset classification state
@@ -373,7 +373,7 @@ class AddExpenseActivity : AppCompatActivity() {
         binding.btnClassifyNow.setOnClickListener {
             val text = binding.etDescription.text.toString()
             if (text.isNotBlank()) {
-                triggerAutoClassify(text)
+                triggerAutoClassify(text, allowGemini = true)
             } else {
                 Toast.makeText(this, "Vui lòng nhập mô tả trước", Toast.LENGTH_SHORT).show()
             }
@@ -390,7 +390,8 @@ class AddExpenseActivity : AppCompatActivity() {
                     autoClassifyJob?.cancel()
                     autoClassifyJob = lifecycleScope.launch {
                         delay(500)
-                        triggerAutoClassify(s.toString())
+                        // Typing only triggers offline models (TFLite/Rules)
+                        triggerAutoClassify(s.toString(), allowGemini = false)
                     }
                 }
             }
@@ -399,15 +400,17 @@ class AddExpenseActivity : AppCompatActivity() {
 
     /**
      * Triggers auto-classification.
+     * @param allowGemini Whether to allow calling online Gemini API
      */
-    private fun triggerAutoClassify(text: String) {
+    private fun triggerAutoClassify(text: String, allowGemini: Boolean) {
         autoClassifyJob?.cancel()
         autoClassifyJob = lifecycleScope.launch {
             showClassifyLoading(true)
-            android.util.Log.d("AddExpense", "Starting auto-classify for: '$text'")
+            android.util.Log.d("AddExpense", "Starting auto-classify for: '$text' (allowGemini=$allowGemini)")
 
             try {
-                val result = categoryClassifier.classifyTransaction(text)
+                // Pass allowGemini to manager
+                val result = categoryClassifier.classifyTransaction(text, allowGemini = allowGemini)
                 android.util.Log.d("AddExpense", "Classification result: ${result.categoryId}, confidence=${result.confidence}, source=${result.source}")
 
                 // Store classification metadata
@@ -449,6 +452,7 @@ class AddExpenseActivity : AppCompatActivity() {
      */
     private fun showClassificationResult(result: CategoryClassifierManager.ClassificationResult) {
         val sourceEmoji = when (result.source) {
+            CategoryClassifierManager.ClassificationSource.RULES -> "⚡"
             CategoryClassifierManager.ClassificationSource.TFLITE -> "📱"
             CategoryClassifierManager.ClassificationSource.GEMINI -> "☁️"
             CategoryClassifierManager.ClassificationSource.FALLBACK -> "❓"
@@ -460,7 +464,7 @@ class AddExpenseActivity : AppCompatActivity() {
             binding.tvClassifyResult.text = "$sourceEmoji ${result.categoryName}"
             binding.tvClassifyResult.setTextColor(ContextCompat.getColor(this, R.color.mint))
         } else {
-            binding.tvClassifyResult.text = "$sourceEmoji ${result.categoryName} (không chắc chắn)"
+            binding.tvClassifyResult.text = "$sourceEmoji ${result.categoryName}"
             binding.tvClassifyResult.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         }
 
