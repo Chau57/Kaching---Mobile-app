@@ -13,6 +13,8 @@ import com.chulo.kaching.adapters.CategoryGridAdapter
 import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.logic.CategoryClassifierManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.*
@@ -22,12 +24,28 @@ import androidx.compose.ui.graphics.Color
  * Add Expense Activity - Jetpack Compose with CategoryPicker integration.
  */
 class AddExpenseActivity : AppCompatActivity() {
-    
+
     private var editingTransactionId = -1
-    
-    // State for selected category from bottom sheet
-    private var selectedCategoryFromPicker = mutableStateOf<CategoryItem?>(null)
-    
+
+    // State for selected category from bottom sheet (Compose observes this)
+    private val selectedCategoryFromPicker = mutableStateOf<CategoryItem?>(null)
+
+    // Date and transaction type (optional synchronization with Compose)
+    private val selectedDate: Calendar = Calendar.getInstance()
+    private var isExpense = true
+
+    // Auto-classify state
+    private val isAutoClassifyEnabled = mutableStateOf(false)
+    private var autoClassifyJob: Job? = null
+
+    // Last auto-classify suggestion metadata (used for recording training labels)
+    private var suggestedCategoryId: String? = null
+    private var classificationSource: CategoryClassifierManager.ClassificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK
+    private var classificationConfidence: Float = 0f
+
+    // Exposed classification result state so Compose can read it (optional)
+    private val classificationResultState = mutableStateOf<AIClassificationResult?>(null)
+
     private val categoryClassifier by lazy {
         (application as KachingApplication).categoryClassifier
     }
@@ -40,13 +58,13 @@ class AddExpenseActivity : AppCompatActivity() {
         const val EXTRA_TIMESTAMP = "extra_timestamp"
         const val EXTRA_IS_EXPENSE = "extra_is_expense"
     }
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         // Check for edit mode
         editingTransactionId = intent.getIntExtra(EXTRA_TRANSACTION_ID, -1)
-        
+
         val editData = if (editingTransactionId != -1) {
             EditTransactionData(
                 id = editingTransactionId.toLong(),
@@ -57,30 +75,52 @@ class AddExpenseActivity : AppCompatActivity() {
                 timestamp = intent.getLongExtra(EXTRA_TIMESTAMP, System.currentTimeMillis())
             )
         } else null
-        
+
         setContent {
             val externalCategory by selectedCategoryFromPicker
-            
+            val classificationResult by classificationResultState
+
             KachingComposeTheme {
                 AddExpenseScreen(
                     onClose = { finish() },
-                    onSave = { amount, note, categoryId, isExpense, timestamp ->
-                        saveTransaction(amount, note, categoryId, isExpense, timestamp)
+                    onSave = { amount, note, categoryId, isExpenseArg, timestamp ->
+                        // respect Compose-provided isExpenseArg (Compose might toggle type)
+                        saveTransaction(amount, note, categoryId, isExpenseArg, timestamp)
                     },
-                    onShowCategoryPicker = { isExpense ->
-                        showCategoryPicker(isExpense)
+                    onShowCategoryPicker = { isExpenseArg ->
+                        // show the legacy bottom sheet picker
+                        showCategoryPicker(isExpenseArg)
                     },
                     onClassifyRequest = { text ->
-                        classifyWithAI(text)
+                        // Called from Compose when user explicitly requests classification ("Classify now")
+                        lifecycleScope.launch {
+                            val r = classifyWithAI(text)
+                            classificationResultState.value = r
+                        }
+                    },
+                    // New optional callbacks for Compose -> Activity integration (Compose screen should be updated to
+                    // invoke these when user toggles auto-classify, types description, or requests classify now).
+                    onAutoClassifyToggle = { enabled, currentText ->
+                        onAutoClassifyToggle(enabled, currentText)
+                    },
+                    onDescriptionChanged = { text ->
+                        onDescriptionChanged(text)
+                    },
+                    onRequestClassifyNow = { text ->
+                        lifecycleScope.launch { triggerAutoClassify(text, allowGemini = true) }
                     },
                     isAIEnabled = categoryClassifier.isGeminiConfigured() || categoryClassifier.isTFLiteModelReady(),
                     initialEditData = editData,
-                    externalSelectedCategory = externalCategory
+                    externalSelectedCategory = externalCategory,
+                    classificationResult = classificationResult // Pass current result to Compose UI
                 )
             }
         }
     }
-    
+
+    /**
+     * Show category picker bottom sheet. Preserves existing behavior converting adapter Category to Compose CategoryItem.
+     */
     private fun showCategoryPicker(isExpense: Boolean) {
         val bottomSheet = CategoryPickerBottomSheet.newInstance(isExpense)
         bottomSheet.setOnCategorySelectedListener { category ->
@@ -90,7 +130,7 @@ class AddExpenseActivity : AppCompatActivity() {
         }
         bottomSheet.show(supportFragmentManager, CategoryPickerBottomSheet.TAG)
     }
-    
+
     private fun mapToComposeCategory(category: CategoryGridAdapter.Category): CategoryItem {
         val iconResId = category.iconResId ?: when (category.id) {
             "dining" -> R.drawable.ic_cat_dining
@@ -104,13 +144,13 @@ class AddExpenseActivity : AppCompatActivity() {
             "beauty" -> R.drawable.ic_cat_beautify
             else -> R.drawable.ic_cat_grid // default
         }
-        
+
         val color = try {
             Color(android.graphics.Color.parseColor(category.colorHex))
         } catch (e: Exception) {
-            Peach // Fallback
+            Peach // Fallback (from compose_demo theme)
         }
-        
+
         return CategoryItem(
             id = category.id,
             name = category.name,
@@ -118,17 +158,26 @@ class AddExpenseActivity : AppCompatActivity() {
             color = color
         )
     }
-    
+
     private fun mapCategoryNameToId(categoryName: String): String {
         val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.name == categoryName }
         return category?.id ?: "general"
     }
-    
+
+    /**
+     * Perform classification using CategoryClassifierManager but adapt to Activity lifecycle and error handling.
+     * Returns an AIClassificationResult that is friendly for Compose.
+     */
     private suspend fun classifyWithAI(text: String): AIClassificationResult? = withContext(Dispatchers.IO) {
         try {
             val result = categoryClassifier.classifyTransaction(text)
-            
-            // Check for fallback/failure and notify user if needed
+
+            // Store the latest suggestion metadata for potential training recording
+            suggestedCategoryId = result.categoryId
+            classificationSource = result.source
+            classificationConfidence = result.confidence
+
+            // Notify user if fallback
             if (result.source == CategoryClassifierManager.ClassificationSource.FALLBACK) {
                 withContext(Dispatchers.Main) {
                     val reason = result.reasoning ?: "Unknown error"
@@ -150,39 +199,146 @@ class AddExpenseActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             android.util.Log.e("AddExpense", "Classification error (Throwable)", e)
             withContext(Dispatchers.Main) {
-                 Toast.makeText(this@AddExpenseActivity, "⚠️ AI Error: ${e.message ?: "Unknown"}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AddExpenseActivity, "⚠️ AI Error: ${e.message ?: "Unknown"}", Toast.LENGTH_SHORT).show()
             }
             null
         }
     }
-    
+
+    /**
+     * Save transaction and record classification metadata for training (if available).
+     * Merged behavior: prefer recorded suggestedCategoryId & classification metadata from auto-classify
+     * but fall back to finalCategoryId provided by the UI.
+     */
     private fun saveTransaction(
         amount: Long,
         note: String,
         categoryId: String,
-        isExpense: Boolean,
+        isExpenseArg: Boolean,
         timestamp: Long
     ) {
-        // Record classification for training
+        // Determine final category for recording
+        val finalCategoryIdForRecording = suggestedCategoryId ?: categoryId
+        val finalCategoryName = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == finalCategoryIdForRecording }?.name ?: "General"
+
+        // Record classification for training if description provided
         if (note.isNotBlank()) {
-            val categoryName = defaultCategories.find { it.id == categoryId }?.name ?: "General"
             lifecycleScope.launch {
                 categoryClassifier.recordClassification(
                     inputText = note,
-                    finalCategoryId = categoryId,
-                    finalCategoryName = categoryName,
-                    suggestedCategoryId = null,
-                    classificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK,
-                    confidence = 0f
+                    finalCategoryId = finalCategoryIdForRecording,
+                    finalCategoryName = finalCategoryName,
+                    suggestedCategoryId = suggestedCategoryId,
+                    classificationSource = classificationSource,
+                    confidence = classificationConfidence
                 )
             }
         }
-        
+
         if (editingTransactionId != -1) {
             Toast.makeText(this, "✨ Transaction updated!", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "✨ Transaction saved!", Toast.LENGTH_SHORT).show()
         }
         finish()
+    }
+
+    /**
+     * Toggle handler called from Compose when user flips the auto-classify switch.
+     * If enabled and currentText is long enough, trigger a classification (offline only by default).
+     */
+    private fun onAutoClassifyToggle(enabled: Boolean, currentText: String) {
+        isAutoClassifyEnabled.value = enabled
+        if (enabled) {
+            if (currentText.length >= 3) {
+                lifecycleScope.launch { triggerAutoClassify(currentText, allowGemini = false) }
+            }
+        } else {
+            // reset suggestion
+            suggestedCategoryId = null
+            classificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK
+            classificationConfidence = 0f
+            classificationResultState.value = null
+        }
+    }
+
+    /**
+     * Called by Compose when description changes. Debounces and triggers offline classification when enabled.
+     */
+    private fun onDescriptionChanged(text: String) {
+        if (!isAutoClassifyEnabled.value) return
+
+        if (text.length < 3) return
+
+        autoClassifyJob?.cancel()
+        autoClassifyJob = lifecycleScope.launch {
+            delay(500)
+            triggerAutoClassify(text, allowGemini = false)
+        }
+    }
+
+    /**
+     * Core auto-classify logic adapted from legacy activity.
+     */
+    private suspend fun triggerAutoClassify(text: String, allowGemini: Boolean) {
+        try {
+            // Classify using manager. The manager API may accept allowGemini flag -- if not, adapt accordingly.
+            val result = categoryClassifier.classifyTransaction(text, allowGemini = allowGemini)
+
+            // Store metadata
+            suggestedCategoryId = result.categoryId
+            classificationSource = result.source
+            classificationConfidence = result.confidence
+
+            // Update Compose-facing state
+            classificationResultState.value = AIClassificationResult(
+                categoryId = result.categoryId,
+                categoryName = result.categoryName,
+                confidence = result.confidence,
+                source = when (result.source) {
+                    CategoryClassifierManager.ClassificationSource.TFLITE -> "tflite"
+                    CategoryClassifierManager.ClassificationSource.GEMINI -> "gemini"
+                    else -> "fallback"
+                },
+                isConfident = result.isConfident
+            )
+
+            // If confident, push the selection to the Compose picker state so UI can select it
+            if (result.isConfident) {
+                val category = categoryClassifier.getCategoryById(result.categoryId)
+                    ?: categoryClassifier.getUncategorizedCategory()
+                // convert to compose item and set external selection
+                val composeCategory = mapToComposeCategory(category)
+                selectedCategoryFromPicker.value = composeCategory
+            }
+
+        } catch (e: Exception) {
+            android.util.Log.e("AddExpense", "Auto-classify failed", e)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@AddExpenseActivity, "❌ Lỗi phân loại: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /**
+     * Show date picker (legacy behavior) — Compose should call this via onShowDatePicker lambda.
+     */
+    private fun showDatePicker() {
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                selectedDate.set(year, month, dayOfMonth)
+                // If you want Compose to reflect date change, add a callback parameter to AddExpenseScreen
+            },
+            selectedDate.get(Calendar.YEAR),
+            selectedDate.get(Calendar.MONTH),
+            selectedDate.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Cancel any running debounce job
+        autoClassifyJob?.cancel()
     }
 }

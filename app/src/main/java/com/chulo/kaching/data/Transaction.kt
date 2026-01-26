@@ -31,5 +31,11 @@ data class Transaction(
     val rawBody: String? = null,
     
     /** Whether this is an expense (negative) or income (positive) */
-    val isExpense: Boolean = true
+    val isExpense: Boolean = true,
+
+    // Sync Fields
+    val remoteId: String? = null,
+    val userId: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
 )

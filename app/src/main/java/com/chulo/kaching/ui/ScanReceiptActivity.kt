@@ -135,7 +135,8 @@ class ScanReceiptActivity : AppCompatActivity() {
     private fun processImage(bitmap: Bitmap) {
         lifecycleScope.launch {
             try {
-                val transaction = OCREngine.processReceiptImage(bitmap)
+                val app = application as KachingApplication
+                val transaction = OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
                 
                 runOnUiThread {
                     if (transaction != null) {

@@ -122,10 +122,61 @@ class CategoryLabelCollector(
     }
 
     /**
-     * Gets all confirmed labels for training.
+     * Determines if a label is high-quality enough for training.
+     */
+    private fun shouldUseForTraining(label: CategoryLabel): Boolean {
+        // Rule 1: Must be user-confirmed
+        if (!label.userConfirmed) return false
+
+        // Rule 2: Text must be meaningful (>3 chars, <100 chars)
+        if (label.inputText.length < 3 || label.inputText.length > 100) return false
+
+        // Rule 3: High-confidence Gemini + user accepted = gold label
+        if (label.labelSource == "gemini" && (label.geminiConfidence ?: 0f) >= 0.8f) return true
+
+        // Rule 4: Manual labels are trusted
+        if (label.labelSource == "manual") return true
+
+        // Rule 5: User corrections are valuable
+        if (label.labelSource == "user_correction") return true
+
+        return true
+    }
+
+    /**
+     * Balances training data across categories.
+     * Prevents model from always predicting dominant category.
+     */
+    private fun balanceTrainingData(labels: List<CategoryLabel>): List<CategoryLabel> {
+        val grouped = labels.groupBy { it.categoryId }
+        val minCount = grouped.values.minOfOrNull { it.size } ?: 0
+        val targetCount = maxOf(minCount, 10).coerceAtMost(50) // 10-50 per class
+
+        return grouped.flatMap { (_, items) ->
+            if (items.size <= targetCount) {
+                // Oversample: repeat items to reach target
+                (0 until targetCount).map { items[it % items.size] }
+            } else {
+                // Undersample: take most recent items
+                items.sortedByDescending { it.timestamp }.take(targetCount)
+            }
+        }
+    }
+
+    /**
+     * Gets quality-filtered and balanced labels for training.
      */
     suspend fun getTrainingData(): List<CategoryLabel> {
-        return labelDao.getConfirmedLabelsSync()
+        val allLabels = labelDao.getConfirmedLabelsSync()
+        val filtered = allLabels.filter { shouldUseForTraining(it) }
+        return balanceTrainingData(filtered)
+    }
+
+    /**
+     * Gets raw (unfiltered) training data count.
+     */
+    suspend fun getRawTrainingDataCount(): Int {
+        return labelDao.getConfirmedLabelCount()
     }
 
     /**
@@ -214,5 +265,43 @@ class CategoryLabelCollector(
             else -> "📊 Collecting training data..."
         }
     }
+
+    /**
+     * Calculates the correction rate from recent predictions.
+     * High correction rate indicates model needs retraining.
+     */
+    suspend fun getRecentCorrectionRate(): Float {
+        val recent = labelDao.getRecentLabels(50)
+        if (recent.isEmpty()) return 0f
+        val corrections = recent.count { it.labelSource == "user_correction" }
+        return corrections.toFloat() / recent.size
+    }
+
+    /**
+     * Checks if model should be retrained based on health metrics.
+     */
+    suspend fun shouldRetrain(): RetrainingDecision {
+        val correctionRate = getRecentCorrectionRate()
+        val trainingStatus = getTrainingStatus()
+
+        return when {
+            !trainingStatus.isReadyForTraining -> 
+                RetrainingDecision(false, "Not enough training data")
+            correctionRate > 0.3f -> 
+                RetrainingDecision(true, "High correction rate (${(correctionRate * 100).toInt()}%)")
+            trainingStatus.confirmedLabels >= 100 && correctionRate > 0.2f ->
+                RetrainingDecision(true, "Model accuracy degrading")
+            else ->
+                RetrainingDecision(false, "Model performing adequately")
+        }
+    }
+
+    /**
+     * Retraining decision result.
+     */
+    data class RetrainingDecision(
+        val shouldRetrain: Boolean,
+        val reason: String
+    )
 }
 

@@ -21,7 +21,7 @@ class GeminiCategoryClassifier(private val context: Context) {
 
     companion object {
         private const val TAG = "GeminiClassifier"
-        private const val GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
+        private const val GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent"
         const val CONFIDENCE_THRESHOLD = 0.7f
         const val UNCATEGORIZED_ID = "uncategorized"
         const val UNCATEGORIZED_NAME = "Chưa phân loại"
@@ -55,8 +55,7 @@ class GeminiCategoryClassifier(private val context: Context) {
                 return@withContext Result.failure(Exception("Gemini API key not configured"))
             }
 
-            val categories = buildCategoryList()
-            val prompt = buildPrompt(text, categories)
+            val prompt = buildPrompt(text)
             Log.d(TAG, "Calling Gemini API for: '$text'")
 
             val response = callGeminiAPI(apiKey, prompt)
@@ -93,66 +92,34 @@ class GeminiCategoryClassifier(private val context: Context) {
     }
 
     /**
-     * Builds the list of available categories for the prompt.
-     */
-    private fun buildCategoryList(): String {
-        // Only include categorizable items (exclude uncategorized)
-        return CategoryGridAdapter.DEFAULT_CATEGORIES
-            .filter { it.id != UNCATEGORIZED_ID }
-            .joinToString("\n") { cat ->
-                "- ${cat.id}: ${cat.name}"
-            }
-    }
-
-    /**
-     * Gets valid category IDs for strict matching.
-     */
-    private fun getValidCategoryIds(): String {
-        return CategoryGridAdapter.DEFAULT_CATEGORIES
-            .filter { it.id != UNCATEGORIZED_ID }
-            .joinToString(", ") { "\"${it.id}\"" }
-    }
-
-    /**
      * Builds the classification prompt for Gemini.
+     * Simplified: Single-word output, few-shot examples, no JSON.
      */
-    private fun buildPrompt(text: String, categories: String): String {
-        val validIds = getValidCategoryIds()
+    private fun buildPrompt(text: String): String {
         return """
-You are a financial transaction categorizer for a Vietnamese expense tracking app.
+You are a transaction categorizer. Classify the input into exactly ONE category.
 
-AVAILABLE CATEGORIES (use EXACTLY these category_id values):
-$categories
+INPUT: "$text"
 
-VALID category_id values: [$validIds]
+CATEGORIES (use ONLY these IDs):
+food, transport, shopping, bills, entertainment, health, education, travel, beauty, gifts, pets, family, general
 
-Transaction text to classify: "$text"
+RULES:
+- Output ONLY the category ID, nothing else.
+- If uncertain, output "general".
+- Do NOT explain. Do NOT add punctuation.
 
-RESPOND WITH ONLY THIS JSON FORMAT:
-{
-  "category_id": "<MUST be one of: $validIds>",
-  "confidence": <number between 0.0 and 1.0>
-}
+EXAMPLES:
+"grab di quan 7" → transport
+"cafe highlands" → food
+"shopee mua ao" → shopping
+"tien dien thang 5" → bills
+"mua thuoc" → health
+"xem phim cgv" → entertainment
+"hoc tieng anh" → education
 
-CLASSIFICATION RULES:
-- "ăn", "cơm", "phở", "bún", "cafe", "coffee", "trà", "nhà hàng", "quán" → category_id: "food"
-- "grab", "taxi", "xe", "xăng", "uber", "gojek", "bus", "tàu" → category_id: "transport"  
-- "shopee", "lazada", "tiki", "mua", "shop", "store" → category_id: "shopping"
-- "điện", "nước", "internet", "wifi", "gas", "thuê nhà" → category_id: "bills"
-- "game", "netflix", "youtube", "spotify", "phim", "karaoke" → category_id: "entertainment"
-- "thuốc", "bệnh viện", "khám", "doctor", "pharmacy" → category_id: "health"
-- "học", "sách", "course", "trường", "school" → category_id: "education"
-- "du lịch", "hotel", "khách sạn", "vé máy bay", "tour" → category_id: "travel"
-- "mỹ phẩm", "spa", "tóc", "nail", "làm đẹp" → category_id: "beauty"
-- "quà", "gift", "sinh nhật", "anniversary" → category_id: "gifts"
-- "thú cưng", "pet", "chó", "mèo" → category_id: "pets"
-- "gia đình", "con", "bố mẹ", "family" → category_id: "family"
-- If unclear, use category_id: "general"
-
-Set confidence: 0.9 if very clear match, 0.7-0.8 if likely match, 0.5-0.6 if uncertain, below 0.5 if guessing.
-
-IMPORTANT: category_id MUST be exactly one of the valid IDs listed above. No other values allowed.
-        """.trimIndent()
+OUTPUT:
+""".trimIndent()
     }
 
     /**
@@ -214,7 +181,16 @@ IMPORTANT: category_id MUST be exactly one of the valid IDs listed above. No oth
     }
 
     /**
+     * Valid category IDs for direct matching.
+     */
+    private val VALID_CATEGORY_IDS = setOf(
+        "food", "transport", "shopping", "bills", "entertainment", 
+        "health", "education", "travel", "beauty", "gifts", "pets", "family", "general"
+    )
+
+    /**
      * Parses the Gemini API response.
+     * Expects a single word output (category ID).
      */
     private fun parseResponse(response: String): ClassificationResult {
         try {
@@ -235,40 +211,29 @@ IMPORTANT: category_id MUST be exactly one of the valid IDs listed above. No oth
 
             Log.d(TAG, "Gemini text response: $content")
 
-            // Extract JSON from response (handle markdown code blocks)
-            val jsonContent = extractJson(content)
-            Log.d(TAG, "Extracted JSON: $jsonContent")
+            // Parse single-word response
+            val categoryId = content.trim().lowercase()
+                .replace("\"", "")
+                .replace(".", "")
+                .replace(",", "")
+                .split("\\s+".toRegex())
+                .firstOrNull() ?: "general"
 
-            val resultJson = JSONObject(jsonContent)
+            Log.d(TAG, "Extracted categoryId: $categoryId")
 
-            val categoryId = resultJson.optString("category_id", "general")
-            val categoryName = resultJson.optString("category_name", "General")
-            val confidence = resultJson.optDouble("confidence", 0.5).toFloat()
+            // Validate against known categories
+            val finalCategoryId = if (categoryId in VALID_CATEGORY_IDS) categoryId else "general"
+            val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == finalCategoryId }
 
-            Log.d(TAG, "Parsed: categoryId=$categoryId, confidence=$confidence")
+            // Use fixed confidence - don't trust model's self-assessment
+            val confidence = if (finalCategoryId == "general") 0.5f else 0.85f
 
-            // Find matching category with fuzzy matching
-            val validCategory = findMatchingCategory(categoryId)
-            Log.d(TAG, "Matched category: ${validCategory?.id ?: "none"}")
-
-            return if (validCategory != null && validCategory.id != UNCATEGORIZED_ID) {
-                ClassificationResult(
-                    categoryId = validCategory.id,
-                    categoryName = validCategory.name,
-                    confidence = confidence.coerceIn(0f, 1f),
-                    reasoning = null
-                )
-            } else {
-                // Fallback to general if category not found
-                Log.w(TAG, "Category '$categoryId' not matched, using general")
-                val generalCat = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == "general" }
-                ClassificationResult(
-                    categoryId = generalCat?.id ?: "general",
-                    categoryName = generalCat?.name ?: "General",
-                    confidence = confidence.coerceIn(0f, 1f) * 0.5f, // Lower confidence
-                    reasoning = null
-                )
-            }
+            return ClassificationResult(
+                categoryId = finalCategoryId,
+                categoryName = category?.name ?: "General",
+                confidence = confidence,
+                reasoning = null
+            )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse response: $response", e)
             return createUncategorizedResult("Parse error: ${e.message}")

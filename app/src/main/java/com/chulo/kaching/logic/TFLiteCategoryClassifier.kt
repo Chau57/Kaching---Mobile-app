@@ -24,7 +24,7 @@ class TFLiteCategoryClassifier(private val context: Context) {
         private const val MODEL_FILE = "category_classifier.tflite"
         private const val VOCAB_FILE = "category_vocab.txt"
         private const val MAX_SEQUENCE_LENGTH = 64
-        const val CONFIDENCE_THRESHOLD = 0.6f
+        const val CONFIDENCE_THRESHOLD = 0.75f
 
         // Minimum training samples required
         const val MIN_TRAINING_SAMPLES = 50
