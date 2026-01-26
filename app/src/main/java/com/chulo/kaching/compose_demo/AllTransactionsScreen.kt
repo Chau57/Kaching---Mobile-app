@@ -44,10 +44,10 @@ fun AllTransactionsScreen(
     incomes: List<TransactionDisplay>,
     totalEarnings: Long,
     onBack: () -> Unit,
-    onSeeAllExpenses: () -> Unit = {},
-    onSeeAllIncome: () -> Unit = {},
     onTransactionClick: (TransactionDisplay) -> Unit = {}
 ) {
+    var isExpensesExpanded by remember { mutableStateOf(false) }
+    var isIncomeExpanded by remember { mutableStateOf(false) }
     val ExpenseRed = Color(0xFFE53935)
     val IncomeGreen = Color(0xFF43A047)
     val BackgroundColor = Color(0xFFF8F9FA)
@@ -107,7 +107,7 @@ fun AllTransactionsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // All My Expenses Section
+            // My Expenses Section (Renamed from All My Expenses)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -115,16 +115,16 @@ fun AllTransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "All My Expenses",
+                        "My Expenses",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
-                        "See All",
+                        if (isExpensesExpanded) "Hide" else "See All",
                         fontSize = 14.sp,
                         color = TextSecondary,
-                        modifier = Modifier.clickable { onSeeAllExpenses() }
+                        modifier = Modifier.clickable { isExpensesExpanded = !isExpensesExpanded }
                     )
                 }
             }
@@ -134,11 +134,17 @@ fun AllTransactionsScreen(
                 val dashTrans = mapToDashboardTransaction(transaction)
                 SharedTransactionItem(
                     transaction = dashTrans,
+            // Expense Items
+            val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
+            items(displayedExpenses) { transaction ->
+                TransactionItemCard(
+                    transaction = transaction,
+                    amountColor = ExpenseRed,
                     onClick = { onTransactionClick(transaction) }
                 )
             }
 
-            // All My Income Section
+            // My Income Section (Renamed from All My Income)
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -147,16 +153,16 @@ fun AllTransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "All My Income",
+                        "My Income",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
-                        "See All",
+                        if (isIncomeExpanded) "Hide" else "See All",
                         fontSize = 14.sp,
                         color = TextSecondary,
-                        modifier = Modifier.clickable { onSeeAllIncome() }
+                        modifier = Modifier.clickable { isIncomeExpanded = !isIncomeExpanded }
                     )
                 }
             }
@@ -166,6 +172,12 @@ fun AllTransactionsScreen(
                 val dashTrans = mapToDashboardTransaction(transaction)
                 SharedTransactionItem(
                     transaction = dashTrans,
+            // Income Items
+            val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
+            items(displayedIncomes) { transaction ->
+                TransactionItemCard(
+                    transaction = transaction,
+                    amountColor = IncomeGreen,
                     onClick = { onTransactionClick(transaction) }
                 )
             }

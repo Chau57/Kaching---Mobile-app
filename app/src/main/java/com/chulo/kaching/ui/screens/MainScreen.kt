@@ -196,9 +196,15 @@ fun DashboardScreenWithViewModel(
     val cashBalance by viewModel.cashBalance.collectAsState()
     val digitalBalance by viewModel.digitalBalance.collectAsState()
     val spending by viewModel.monthlySpending.collectAsState()
+    val income by viewModel.monthlyIncome.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
     
-    val income = balance + spending
+    // Income is now real, correct income.
+    // However, if "balance" is meant to be total checking account balance, it's fine.
+    // If "income" + "expense" logic was used to estimate something else, we replace it.
+    // The previous code had `val income = balance + spending`. This was a rough guess or placeholder.
+    // Now we use the real income.
+    
     val uiTransactions = recentTransactions.map { it.toDashboardTransaction() }
 
     // State for ManageWalletsBottomSheet
@@ -265,17 +271,23 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
     val amountStr = "${formatter.format(this.amount)}đ"
     val dateStr = SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(this.timestamp))
     
-    val (emoji, color) = when(this.category.lowercase()) {
-        "food", "dining" -> "🍔" to Peach
-        "transport" -> "🚕" to Mint
-        "shopping" -> "🛍️" to CoralPink
-        "entertainment" -> "🎬" to Lavender
-        "bills" -> "🧾" to TextSecondary
-        "salary", "income" -> "💰" to LegacyIncome
-        "health" -> "💊" to LegacyIncome
-        "education" -> "📚" to GradientStart
-        else -> "📝" to PeachLight
+    // Find category from global adapter list by name to get correct icon/color
+    val matchedCategory = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
+        it.name.equals(this.category, ignoreCase = true) 
     }
+    
+    val color = if (matchedCategory != null) {
+        try {
+            Color(android.graphics.Color.parseColor(matchedCategory.colorHex))
+        } catch (e: Exception) {
+            if (this.isExpense) Expense else LegacyIncome
+        }
+    } else {
+        if (this.isExpense) Expense else LegacyIncome
+    }
+    
+    val emoji = matchedCategory?.emoji ?: "📝"
+    val iconResId = matchedCategory?.iconResId
     
     return DashboardTransaction(
         id = this.id,
@@ -290,5 +302,6 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         category = this.category,
         timestamp = this.timestamp,
         walletType = this.walletType
+        iconResId = iconResId
     )
 }

@@ -160,8 +160,31 @@ class AddExpenseActivity : AppCompatActivity() {
     }
 
     private fun mapCategoryNameToId(categoryName: String): String {
-        val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.name == categoryName }
-        return category?.id ?: "general"
+        // Direct match first
+        val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.name.equals(categoryName, ignoreCase = true) }
+        if (category != null) {
+            // Map "general" to "undefined" because AddExpenseScreen doesn't have "general"
+            return if (category.id == "general") "undefined" else category.id
+        }
+
+        // Fuzzy / Known variations
+        return when (categoryName.lowercase()) {
+            "food & dining", "food", "dining" -> "dining"
+            "transportation", "transport" -> "transport"
+            "bills & utilities", "utilities", "bills" -> "bills"
+            "healthcare", "medical", "health" -> "health"
+            "learning", "education" -> "education"
+            "personal care", "beauty" -> "beauty"
+            "gift", "shopping" -> "shopping"
+            "housing" -> "housing"
+            "family" -> "family"
+            "salary" -> "salary"
+            "bonus" -> "bonus"
+            "business" -> "business"
+            "invest", "investment" -> "invest"
+            // Ensure fallback is "undefined" which exists in the Screen
+            else -> "undefined"
+        }
     }
 
     /**
@@ -244,7 +267,7 @@ class AddExpenseActivity : AppCompatActivity() {
             val transaction = com.chulo.kaching.data.Transaction(
                 id = if (editingTransactionId != -1) editingTransactionId else 0,
                 amount = amount,
-                content = note,
+                content = if (note.isBlank()) finalCategoryName else note, // Default to Category Name if empty
                 category = finalCategoryName, // Store Name
                 timestamp = timestamp,
                 source = com.chulo.kaching.data.TransactionSource.MANUAL,
