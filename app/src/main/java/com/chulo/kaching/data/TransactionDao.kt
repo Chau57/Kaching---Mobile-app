@@ -100,10 +100,9 @@ interface TransactionDao {
     
     /** Get total balance (income - expenses) */
     @Query("""
-        SELECT COALESCE(
-            (SELECT SUM(amount) FROM transactions WHERE isExpense = 0) - 
-            (SELECT SUM(amount) FROM transactions WHERE isExpense = 1), 
-            0
+        SELECT (
+            (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE isExpense = 0) - 
+            (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE isExpense = 1)
         )
     """)
     fun getTotalBalance(): Flow<Long>
@@ -126,4 +125,29 @@ interface TransactionDao {
     
     @Query("SELECT * FROM transactions WHERE category = :category ORDER BY timestamp DESC")
     fun getTransactionsByCategory(category: String): Flow<List<Transaction>>
+
+    // ==================== WALLET SPECIFIC ====================
+
+    @Query("SELECT * FROM transactions WHERE walletType = :walletType ORDER BY timestamp DESC")
+    fun getTransactionsByWallet(walletType: WalletType): Flow<List<Transaction>>
+
+    @Query("""
+        SELECT COALESCE(SUM(amount), 0) FROM transactions 
+        WHERE isExpense = 1 AND walletType = :walletType
+    """)
+    fun getTotalExpenseByWallet(walletType: WalletType): Flow<Long>
+
+    @Query("""
+        SELECT COALESCE(SUM(amount), 0) FROM transactions 
+        WHERE isExpense = 0 AND walletType = :walletType
+    """)
+    fun getTotalIncomeByWallet(walletType: WalletType): Flow<Long>
+
+    @Query("""
+        SELECT (
+            (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE isExpense = 0 AND walletType = :walletType) - 
+            (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE isExpense = 1 AND walletType = :walletType)
+        )
+    """)
+    fun getTotalBalanceByWallet(walletType: WalletType): Flow<Long>
 }

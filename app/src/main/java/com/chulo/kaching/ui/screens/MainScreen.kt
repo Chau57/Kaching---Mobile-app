@@ -22,7 +22,9 @@ import androidx.navigation.compose.rememberNavController
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.compose_demo.*
+import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.Transaction
+import com.chulo.kaching.data.WalletType
 import com.chulo.kaching.ui.AddExpenseActivity
 import com.chulo.kaching.ui.DashboardViewModel
 import com.chulo.kaching.ui.DashboardViewModelFactory
@@ -135,7 +137,25 @@ fun MainScreen() {
             modifier = Modifier.padding(innerPadding)
         ) {
             composable("dashboard") {
-                DashboardScreenWithViewModel()
+                DashboardScreenWithViewModel(
+                    onNavigateToWallet = { type ->
+                        navController.navigate("wallet_details/${type.name}")
+                    }
+                )
+            }
+            composable(
+                route = "wallet_details/{type}",
+                arguments = listOf(androidx.navigation.navArgument("type") { type = androidx.navigation.NavType.StringType })
+            ) { backStackEntry ->
+                val typeStr = backStackEntry.arguments?.getString("type") ?: "CASH"
+                val type = try { WalletType.valueOf(typeStr) } catch(e: Exception) { WalletType.CASH }
+                // Hide bottom bar for this screen if desired, or keep it. user didn't specify.
+                // Assuming full screen.
+                WalletDetailsScreen(
+                    walletType = type,
+                    onBack = { navController.popBackStack() },
+                    onEditBalance = {} // Handled internally by Dialog
+                )
             }
             composable("smart_add") {
                 SmartAddScreen(
@@ -160,8 +180,11 @@ fun MainScreen() {
 /**
  * Dashboard wrapper that connects ViewModel to the existing DashboardScreen.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreenWithViewModel() {
+fun DashboardScreenWithViewModel(
+    onNavigateToWallet: (WalletType) -> Unit
+) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
     
@@ -170,11 +193,17 @@ fun DashboardScreenWithViewModel() {
     )
 
     val balance by viewModel.totalBalance.collectAsState()
+    val cashBalance by viewModel.cashBalance.collectAsState()
+    val digitalBalance by viewModel.digitalBalance.collectAsState()
     val spending by viewModel.monthlySpending.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
     
     val income = balance + spending
     val uiTransactions = recentTransactions.map { it.toDashboardTransaction() }
+
+    // State for ManageWalletsBottomSheet
+    var showWalletsSheet by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // Reuse existing DashboardScreen from compose_demo
     DashboardScreen(
@@ -193,10 +222,41 @@ fun DashboardScreenWithViewModel() {
                 putExtra(AddExpenseActivity.EXTRA_CATEGORY, transaction.category)
                 putExtra(AddExpenseActivity.EXTRA_TIMESTAMP, transaction.timestamp)
                 putExtra(AddExpenseActivity.EXTRA_IS_EXPENSE, transaction.isExpense)
+                putExtra(AddExpenseActivity.EXTRA_WALLET_TYPE, transaction.walletType.name)
             }
             context.startActivity(intent)
-        }
+        },
+        onBalanceCardClick = { showWalletsSheet = true },
+        onIncomeCardClick = { /* Do nothing or navigate to analytics */ },
+        onExpenseCardClick = { /* Do nothing or navigate to analytics */ }
     )
+    
+    // ManageWalletsBottomSheet
+    if (showWalletsSheet) {
+        ManageWalletsBottomSheet(
+            digitalWalletBalance = digitalBalance,
+            cashWalletBalance = cashBalance,
+            sheetState = sheetState,
+            onDismiss = { showWalletsSheet = false },
+            onDigitalWalletClick = {
+                showWalletsSheet = false
+                onNavigateToWallet(WalletType.DIGITAL)
+            },
+            onCashWalletClick = {
+                showWalletsSheet = false
+                onNavigateToWallet(WalletType.CASH)
+            },
+            onDigitalWalletEdit = {
+                // Same behavior as click for now, goes to details where edit is possible
+                showWalletsSheet = false
+                onNavigateToWallet(WalletType.DIGITAL)
+            },
+            onCashWalletEdit = {
+                showWalletsSheet = false
+                onNavigateToWallet(WalletType.CASH)
+            }
+        )
+    }
 }
 
 // Extension to map Transaction to DashboardTransaction (from compose_demo)
@@ -228,6 +288,7 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         isExpense = this.isExpense,
         content = this.content,
         category = this.category,
-        timestamp = this.timestamp
+        timestamp = this.timestamp,
+        walletType = this.walletType
     )
 }

@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chulo.kaching.data.WalletType
+import com.chulo.kaching.R
 
 @Preview(showBackground = true)
 @Composable
@@ -47,7 +49,10 @@ fun DashboardScreen(
     expense: Long,
     transactions: List<DashboardTransaction>,
     onSeeAllClick: () -> Unit = {},
-    onTransactionClick: (DashboardTransaction) -> Unit = {}
+    onTransactionClick: (DashboardTransaction) -> Unit = {},
+    onBalanceCardClick: () -> Unit = {},
+    onIncomeCardClick: () -> Unit = {},
+    onExpenseCardClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -64,10 +69,15 @@ fun DashboardScreen(
                 HeaderSection()
             }
             item {
-                BalanceCard(balance)
+                BalanceCard(balance, onClick = onBalanceCardClick)
             }
             item {
-                IncomeExpenseRow(income, expense)
+                IncomeExpenseRow(
+                    income = income,
+                    expense = expense,
+                    onIncomeClick = onIncomeCardClick,
+                    onExpenseClick = onExpenseCardClick
+                )
             }
             item {
                 Row(
@@ -92,7 +102,7 @@ fun DashboardScreen(
                 }
             }
             items(transactions) { transaction ->
-                TransactionItem(transaction, onClick = { onTransactionClick(transaction) })
+                SharedTransactionItem(transaction, onClick = { onTransactionClick(transaction) })
             }
         }
     }
@@ -139,8 +149,9 @@ fun HeaderSection() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BalanceCard(balance: Long) {
+fun BalanceCard(balance: Long, onClick: () -> Unit = {}) {
     val gradientInfo = Brush.horizontalGradient(
         colors = listOf(GradientStart, GradientEnd)
     )
@@ -151,7 +162,8 @@ fun BalanceCard(balance: Long) {
             .fillMaxWidth()
             .height(200.dp), // Slightly taller
         shape = RoundedCornerShape(28.dp), // Softer corners
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        onClick = onClick
     ) {
         Box(
             modifier = Modifier
@@ -215,7 +227,12 @@ fun BalanceCard(balance: Long) {
 }
 
 @Composable
-fun IncomeExpenseRow(income: Long, expense: Long) {
+fun IncomeExpenseRow(
+    income: Long,
+    expense: Long,
+    onIncomeClick: () -> Unit = {},
+    onExpenseClick: () -> Unit = {}
+) {
     val formatter = java.text.NumberFormat.getNumberInstance(java.util.Locale.US)
     
     Row(
@@ -227,31 +244,36 @@ fun IncomeExpenseRow(income: Long, expense: Long) {
             amount = formatter.format(income) + "đ",
             icon = Icons.Default.ArrowUpward,
             iconColor = LegacyIncome,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            onClick = onIncomeClick
         )
         FinanceInfoCard(
             title = "Expense",
             amount = formatter.format(expense) + "đ",
             icon = Icons.Default.ArrowDownward,
             iconColor = LegacyExpense,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            onClick = onExpenseClick
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceInfoCard(
     title: String,
     amount: String,
     icon: ImageVector,
     iconColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
@@ -285,93 +307,10 @@ fun FinanceInfoCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
-    // Get category info for proper icon/color
-    val categoryInfo = if (transaction.category.isNotEmpty()) {
-        getCategoryById(transaction.category)
-    } else null
-    
-    val displayColor = categoryInfo?.color ?: transaction.color
-    val displayEmoji = categoryInfo?.emoji ?: transaction.emoji
-    val iconResId = categoryInfo?.iconResId
-    
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(displayColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (iconResId != null) {
-                    Icon(
-                        painter = painterResource(id = iconResId),
-                        contentDescription = null,
-                        tint = displayColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                } else {
-                    Text(
-                        text = displayEmoji,
-                        fontSize = 20.sp
-                    )
-                }
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.title,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextPrimary
-                )
-                Text(
-                    text = transaction.date,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-            
-            Text(
-                text = (if (transaction.isExpense) "- " else "+ ") + transaction.amount,
-                color = if (transaction.isExpense) Expense else Income,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
+// TransactionItem moved to SharedTransactionItem.kt
 
 // Dummy Data
-data class DashboardTransaction(
-    val id: Int = 0,
-    val title: String,
-    val amount: String,
-    val rawAmount: Long = 0L, // Added for passing to Edit Screen
-    val date: String,
-    val emoji: String,
-    val color: Color,
-    val isExpense: Boolean,
-    
-    val content: String = "",
-    val category: String = "",
-    val timestamp: Long = 0L
-)
+// DashboardTransaction moved to SharedTransactionItem.kt
 
 fun getDummyTransactions() = listOf(
     DashboardTransaction(title = "Grocery Shopping", amount = "120,500đ", date = "Today at 10:00 AM", emoji = "🛒", color = Peach, isExpense = true),

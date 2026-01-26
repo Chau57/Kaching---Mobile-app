@@ -109,7 +109,7 @@
             android:layout_width="60dp"
             android:layout_height="60dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_mic"
+            android:src="@drawable/ic_custom_mic"
             app:tint="@android:color/white" />
 
     </FrameLayout>

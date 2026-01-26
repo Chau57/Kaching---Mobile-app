@@ -17,4 +17,18 @@ class Converters {
     fun toTransactionSource(value: String): TransactionSource {
         return TransactionSource.valueOf(value)
     }
+
+    @TypeConverter
+    fun fromWalletType(type: WalletType): String {
+        return type.name
+    }
+
+    @TypeConverter
+    fun toWalletType(value: String): WalletType {
+        return try {
+            WalletType.valueOf(value)
+        } catch (e: IllegalArgumentException) {
+            WalletType.CASH // Default fallback
+        }
+    }
 }

@@ -40,7 +40,8 @@ class AllTransactionsActivity : AppCompatActivity() {
                                 amount = tx.amount,
                                 isExpense = true,
                                 timestamp = tx.timestamp,
-                                iconResId = getCategoryIconResId(tx.category)
+                                iconResId = 0, // Unused
+                                walletType = tx.walletType
                             )
                         }
 
@@ -55,7 +56,8 @@ class AllTransactionsActivity : AppCompatActivity() {
                                 amount = tx.amount,
                                 isExpense = false,
                                 timestamp = tx.timestamp,
-                                iconResId = getCategoryIconResId(tx.category)
+                                iconResId = 0, // Unused
+                                walletType = tx.walletType
                             )
                         }
 
@@ -89,25 +91,5 @@ class AllTransactionsActivity : AppCompatActivity() {
         }
     }
 
-    private fun getCategoryIconResId(category: String): Int {
-        return when (category.lowercase()) {
-            "dining", "food", "food & dining" -> R.drawable.ic_cat_dining
-            "shopping" -> R.drawable.ic_cat_bag
-            "transport", "transportation" -> R.drawable.ic_cat_car
-            "bills", "bills & utilities" -> R.drawable.ic_cat_receipt
-            "entertainment" -> R.drawable.ic_cat_movie
-            "health", "healthcare" -> R.drawable.ic_cat_heart
-            "education" -> R.drawable.ic_cat_graduation
-            "family" -> R.drawable.ic_cat_people
-            "beauty" -> R.drawable.ic_cat_beautify
-            "housing" -> R.drawable.ic_cat_house
-            "salary" -> R.drawable.ic_cat_salary
-            "bonus" -> R.drawable.ic_cat_bonus
-            "business" -> R.drawable.ic_cat_chart
-            "invest", "investment" -> R.drawable.ic_cat_invest
-            "charity" -> R.drawable.ic_cat_charity
-            "supermarket" -> R.drawable.ic_cat_supermarket
-            else -> R.drawable.ic_cat_grid
-        }
-    }
+    // Local getCategoryIconResId removed - Shared component handles this using CategoryHelper
 }

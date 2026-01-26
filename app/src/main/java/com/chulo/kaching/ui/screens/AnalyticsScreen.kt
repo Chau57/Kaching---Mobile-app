@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -216,7 +217,9 @@ fun AnalyticsScreen() {
             DonutChartCard(
                 totalAmount = spending,
                 categoryTotals = categoryTotals,
-                chartColors = chartColors
+                chartColors = categoryTotals.map { 
+                    com.chulo.kaching.compose_demo.getCategoryById(it.category).color.toArgb() 
+                }
             )
         }
         
@@ -407,8 +410,8 @@ fun ReportPeriodSelector(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CalendarToday, "Pick Date", tint = Primary)
-                                    Spacer(Modifier.width(8.dp))
+                                    // Icon(Icons.Default.CalendarToday, "Pick Date", tint = Primary)
+                                    // Spacer(Modifier.width(8.dp))
                                     Text(currentDateText, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -565,6 +568,8 @@ fun ReportPeriodSelector(
                             weekCalendar.set(Calendar.DAY_OF_MONTH, 1)
                             
                             val firstDayOfWeek = weekCalendar.get(Calendar.DAY_OF_WEEK)
+                            // Convert to Monday-start (Mon=1 ... Sun=7)
+                            val startOffset = if (firstDayOfWeek == Calendar.SUNDAY) 7 else firstDayOfWeek - 1
                             val daysInMonth = weekCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
                             
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -580,15 +585,17 @@ fun ReportPeriodSelector(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSelectedWeek) Primary.copy(alpha = 0.2f) else Color.Transparent)
+                                            // Row background removed to only highlight valid days
                                             .clickable { tempSelectedWeek = weekNum }
                                             .padding(vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically // Fix alignment
                                     ) {
                                         // Week number
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .aspectRatio(1f) // Match day aspect ratio
                                                 .clip(RoundedCornerShape(4.dp))
                                                 .background(if (isSelectedWeek) Primary else BackgroundGray100),
                                             contentAlignment = Alignment.Center
@@ -602,25 +609,32 @@ fun ReportPeriodSelector(
                                         }
                                         
                                         // Days of the week
-                                        for (dayOfWeek in 1..7) {
-                                            val dayOffset = (dayOfWeek + 7 - firstDayOfWeek) % 7
-                                            val displayDay = if (week == 0 && dayOfWeek < firstDayOfWeek) {
+                                        for (col in 1..7) {
+                                            val displayDay = if (week == 0 && col < startOffset) {
                                                 ""
                                             } else if (dayCounter <= daysInMonth) {
-                                                if (week == 0 && dayOfWeek < firstDayOfWeek) "" else {
-                                                    val d = dayCounter.toString()
-                                                    if (!(week == 0 && dayOfWeek < firstDayOfWeek)) dayCounter++
-                                                    d
-                                                }
+                                                val d = dayCounter.toString()
+                                                dayCounter++
+                                                d
                                             } else ""
                                             
-                                            Text(
-                                                displayDay,
-                                                fontSize = 11.sp,
-                                                color = if (isSelectedWeek) Primary else TextPrimary,
-                                                modifier = Modifier.weight(1f),
-                                                textAlign = TextAlign.Center
-                                            )
+                                            val isDayInSelectedWeek = isSelectedWeek && displayDay.isNotEmpty()
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(CircleShape)
+                                                    .background(if (isDayInSelectedWeek) Primary.copy(alpha = 0.2f) else Color.Transparent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    displayDay,
+                                                    fontSize = 11.sp,
+                                                    color = if (isDayInSelectedWeek) Primary else TextPrimary,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -996,8 +1010,12 @@ fun LegendItem(color: Color, label: String) {
 // ============== CATEGORY BREAKDOWN ITEM ==============
 @Composable
 fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
-    val emoji = getCategoryEmoji(category.category)
-    val categoryColor = getCategoryColor(category.category)
+    // Use shared helper
+    val catInfo = com.chulo.kaching.compose_demo.getCategoryById(category.category)
+    val emoji = catInfo.emoji
+    val categoryColor = catInfo.color
+    val categoryName = catInfo.name
+    val iconResId = catInfo.iconResId
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1014,7 +1032,7 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
         ) {
             // Left: Emoji + Category Info
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Emoji Box with category color
+                // Emoji/Icon Box
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -1022,14 +1040,23 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
                         .background(categoryColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(emoji, fontSize = 20.sp)
+                    if (iconResId != 0) {
+                        Icon(
+                            painter = painterResource(id = iconResId),
+                            contentDescription = null,
+                            tint = categoryColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Text(emoji, fontSize = 20.sp)
+                    }
                 }
                 
                 Spacer(modifier = Modifier.width(12.dp))
                 
                 Column {
                     Text(
-                        text = category.category,
+                        text = categoryName,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                         fontSize = 15.sp
@@ -1108,32 +1135,8 @@ fun AddCategoryButton(onClick: () -> Unit) {
 }
 
 // ============== HELPER FUNCTIONS ==============
-fun getCategoryEmoji(category: String): String {
-    return when (category.lowercase()) {
-        "food", "food & dining" -> "🍔"
-        "transport" -> "🚗"
-        "shopping" -> "🛍️"
-        "entertainment" -> "🎮"
-        "bills", "bills & utilities" -> "🏠"
-        "health" -> "🏥"
-        "education" -> "📚"
-        "travel" -> "✈️"
-        else -> "📝"
-    }
-}
-
-fun getCategoryColor(category: String): Color {
-    return when (category.lowercase()) {
-        "food", "food & dining", "dining" -> ChartFood
-        "transport", "transportation" -> ChartTransport
-        "shopping" -> ChartShopping
-        "entertainment" -> ChartEntertainment
-        "bills", "bills & utilities" -> ChartBills
-        "health", "healthcare" -> ChartHealth
-        "education" -> ChartEducation
-        else -> ChartOther
-    }
-}
+// Local helpers removed to prefer shared CategoryHelper
+// Use com.chulo.kaching.compose_demo.getCategoryById instead
 
 fun formatCurrency(amount: Long): String {
     val formatter = java.text.DecimalFormat("#,###")

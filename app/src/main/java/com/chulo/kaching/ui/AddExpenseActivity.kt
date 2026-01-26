@@ -11,6 +11,7 @@ import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.adapters.CategoryGridAdapter
 import com.chulo.kaching.compose_demo.*
+import com.chulo.kaching.data.WalletType
 import com.chulo.kaching.logic.CategoryClassifierManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +59,7 @@ class AddExpenseActivity : AppCompatActivity() {
         const val EXTRA_CATEGORY = "extra_category"
         const val EXTRA_TIMESTAMP = "extra_timestamp"
         const val EXTRA_IS_EXPENSE = "extra_is_expense"
+        const val EXTRA_WALLET_TYPE = "extra_wallet_type"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +75,10 @@ class AddExpenseActivity : AppCompatActivity() {
                 note = intent.getStringExtra(EXTRA_NOTE) ?: "",
                 categoryId = mapCategoryNameToId(intent.getStringExtra(EXTRA_CATEGORY) ?: "General"),
                 isExpense = intent.getBooleanExtra(EXTRA_IS_EXPENSE, true),
-                timestamp = intent.getLongExtra(EXTRA_TIMESTAMP, System.currentTimeMillis())
+                timestamp = intent.getLongExtra(EXTRA_TIMESTAMP, System.currentTimeMillis()),
+                walletType = try {
+                    WalletType.valueOf(intent.getStringExtra(EXTRA_WALLET_TYPE) ?: "CASH")
+                } catch (e: Exception) { WalletType.CASH }
             )
         } else null
 
@@ -84,9 +89,9 @@ class AddExpenseActivity : AppCompatActivity() {
             KachingComposeTheme {
                 AddExpenseScreen(
                     onClose = { finish() },
-                    onSave = { amount, note, categoryId, isExpenseArg, timestamp ->
+                    onSave = { amount, note, categoryId, isExpenseArg, timestamp, walletType ->
                         // respect Compose-provided isExpenseArg (Compose might toggle type)
-                        saveTransaction(amount, note, categoryId, isExpenseArg, timestamp)
+                        saveTransaction(amount, note, categoryId, isExpenseArg, timestamp, walletType)
                     },
                     onShowCategoryPicker = { isExpenseArg ->
                         // show the legacy bottom sheet picker
@@ -210,7 +215,8 @@ class AddExpenseActivity : AppCompatActivity() {
         note: String,
         categoryId: String,
         isExpenseArg: Boolean,
-        timestamp: Long
+        timestamp: Long,
+        walletType: WalletType
     ) {
         // Determine final category for recording
         val finalCategoryIdForRecording = suggestedCategoryId ?: categoryId
@@ -243,6 +249,7 @@ class AddExpenseActivity : AppCompatActivity() {
                 timestamp = timestamp,
                 source = com.chulo.kaching.data.TransactionSource.MANUAL,
                 isExpense = isExpenseArg,
+                walletType = walletType
                 // Optional: store category ID in rawBody or separate field if needed, but 'category' is usually name
                 // Ideally schema has categoryId, but Transaction data class has 'category' string.
                 // Depending on app logic, might store ID or Name. Usually Name for display.
