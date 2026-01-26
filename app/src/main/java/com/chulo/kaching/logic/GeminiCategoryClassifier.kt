@@ -97,27 +97,31 @@ class GeminiCategoryClassifier(private val context: Context) {
      */
     private fun buildPrompt(text: String): String {
         return """
-You are a transaction categorizer. Classify the input into exactly ONE category.
+You are a transaction categorizer for a personal finance app. 
+Classify the input into exactly ONE of the following category IDs.
 
-INPUT: "$text"
-
-CATEGORIES (use ONLY these IDs):
-food, transport, shopping, bills, entertainment, health, education, travel, beauty, gifts, pets, family, general
+IDs:
+- Expense: supermarket, dining, transport, education, shopping, entertainment, beauty, health, charity, bills, housing, family, invest, study
+- Income: salary, bonus, business, profit, subsidy, debt_collect
 
 RULES:
-- Output ONLY the category ID, nothing else.
-- If uncertain, output "general".
-- Do NOT explain. Do NOT add punctuation.
+- Output ONLY the category ID.
+- If the input is about income/receiving money, use an income ID.
+- If the input is vague or seemingly random text, output "undefined".
+- If it clearly fits none of the above specific categories, output "other".
+- Do NOT explain. Do NOT output punctuation.
 
 EXAMPLES:
-"grab di quan 7" → transport
-"cafe highlands" → food
-"shopee mua ao" → shopping
-"tien dien thang 5" → bills
-"mua thuoc" → health
-"xem phim cgv" → entertainment
-"hoc tieng anh" → education
+"grab to district 1" -> transport
+"buy rice and meat" -> supermarket
+"coffee with friends" -> dining
+"tuition fee" -> education
+"salary january" -> salary
+"sell old clothes" -> business
+"movie ticket" -> entertainment
+"electricity bill" -> bills
 
+INPUT: "$text"
 OUTPUT:
 """.trimIndent()
     }
@@ -184,8 +188,10 @@ OUTPUT:
      * Valid category IDs for direct matching.
      */
     private val VALID_CATEGORY_IDS = setOf(
-        "food", "transport", "shopping", "bills", "entertainment", 
-        "health", "education", "travel", "beauty", "gifts", "pets", "family", "general"
+        "supermarket", "dining", "transport", "education", "shopping", "entertainment", 
+        "beauty", "health", "charity", "bills", "housing", "family", "invest", "study",
+        "salary", "bonus", "business", "profit", "subsidy", "debt_collect",
+        "undefined", "other"
     )
 
     /**

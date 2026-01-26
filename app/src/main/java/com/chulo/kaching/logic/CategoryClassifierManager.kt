@@ -113,6 +113,8 @@ class CategoryClassifierManager(
      * @param text Transaction description to classify
      * @param preferOnline Force using Gemini even if TFLite is available
      */
+    private val cache = android.util.LruCache<String, ClassificationResult>(100)
+
     /**
      * Classifies transaction text using the best available method.
      *
@@ -130,9 +132,19 @@ class CategoryClassifierManager(
             return@withContext ClassificationResult.uncategorized("Empty text")
         }
 
+        // Check cache first
+        synchronized(cache) {
+            cache.get(text)
+        }?.let { cachedResult ->
+            Log.d(TAG, "Cache hit for: $text")
+            return@withContext cachedResult
+        }
+
         // Strategy 0: Quick keyword rules (instant, zero-cost)
         quickClassify(text)?.let { result ->
             Log.d(TAG, "Quick rules classification: ${result.categoryId}")
+            // Cache rule results too
+            synchronized(cache) { cache.put(text, result) }
             return@withContext result
         }
 
@@ -143,13 +155,15 @@ class CategoryClassifierManager(
 
             if (result != null && result.isConfident) {
                 Log.d(TAG, "TFLite classification: ${result.categoryId} (${result.confidence})")
-                return@withContext ClassificationResult(
+                val finalResult = ClassificationResult(
                     categoryId = result.categoryId,
                     categoryName = result.categoryName,
                     confidence = result.confidence,
                     source = ClassificationSource.TFLITE,
                     isConfident = true
                 )
+                synchronized(cache) { cache.put(text, finalResult) }
+                return@withContext finalResult
             }
 
             if (result != null) {
@@ -167,7 +181,7 @@ class CategoryClassifierManager(
                 val isConfident = result.confidence >= CONFIDENCE_THRESHOLD
                 Log.d(TAG, "Gemini classification: ${result.categoryId} (${result.confidence}), isConfident=$isConfident")
 
-                return@withContext ClassificationResult(
+                val finalResult = ClassificationResult(
                     categoryId = if (isConfident) result.categoryId else GeminiCategoryClassifier.UNCATEGORIZED_ID,
                     categoryName = if (isConfident) result.categoryName else GeminiCategoryClassifier.UNCATEGORIZED_NAME,
                     confidence = result.confidence,
@@ -175,6 +189,8 @@ class CategoryClassifierManager(
                     reasoning = result.reasoning,
                     isConfident = isConfident
                 )
+                synchronized(cache) { cache.put(text, finalResult) }
+                return@withContext finalResult
             }
 
             // Log the error

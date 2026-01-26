@@ -647,9 +647,9 @@ fun ScanReceiptContent(
                                     val bitmap = image.toBitmap()
                                     image.close()
                                     
-                                    val transaction = OCREngine.processReceiptImage(bitmap)
+                                    val app = context.applicationContext as KachingApplication
+                                    val transaction = OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
                                     if (transaction != null) {
-                                        val app = context.applicationContext as KachingApplication
                                         app.repository.insert(transaction)
                                         // Slight delay before closing to show success
                                         onTransactionAdded(transaction.content, transaction.amount)

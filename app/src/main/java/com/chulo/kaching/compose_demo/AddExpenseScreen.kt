@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.scale
 import com.chulo.kaching.R
 import java.text.SimpleDateFormat
 import java.util.*
@@ -139,15 +140,23 @@ fun AddExpenseScreenPreview() {
 fun AddExpenseScreen(
     onClose: () -> Unit,
     onSave: (amount: Long, note: String, category: String, isExpense: Boolean, timestamp: Long) -> Unit,
-    onShowCategoryPicker: (Boolean) -> Unit, // Updated signature
-    onClassifyRequest: suspend (String) -> AIClassificationResult? = { null },
+    onShowCategoryPicker: (Boolean) -> Unit,
+    onAutoClassifyToggle: (Boolean, String) -> Unit = { _, _ -> },
+    onDescriptionChanged: (String) -> Unit = {},
+    onRequestClassifyNow: (String) -> Unit = {},
     isAIEnabled: Boolean = true,
     initialEditData: EditTransactionData? = null,
-    externalSelectedCategory: CategoryItem? = null
+    externalSelectedCategory: CategoryItem? = null,
+    classificationResult: AIClassificationResult? = null
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
     var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "") }
     var note by remember { mutableStateOf(initialEditData?.note ?: "") }
+    
+    // Notify parent when note changes
+    LaunchedEffect(note) {
+        onDescriptionChanged(note)
+    }
     
     val categories = if (isExpense) expenseCategories else incomeCategories
     
@@ -313,56 +322,36 @@ fun AddExpenseScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     // AI Classification Logic
-                    var isClassifying by remember { mutableStateOf(false) }
-                    val scope = rememberCoroutineScope()
-                    
-                    // Reusable classification function
-                    val performClassification = remember(note, isExpense) {
-                        suspend {
-                            isClassifying = true
-                            try {
-                                val result = onClassifyRequest(note)
-                                // Prepare list of all available categories including "undefined"
-                                val allCats = expenseCategories + incomeCategories
-                                
-                                // Logic: Use result ID, or fallback to "undefined"
-                                var targetCategory: CategoryItem? = null
-                                
-                                if (result != null && result.categoryId.isNotEmpty()) {
-                                    targetCategory = allCats.find { it.id == result.categoryId }
-                                }
-                                
-                                // If not found, try finding "undefined"
-                                if (targetCategory == null) {
-                                    targetCategory = allCats.find { it.id == "undefined" }
-                                }
-                                
-                                if (targetCategory != null) {
-                                    // Context switch logic
-                                    val isCatExpense = expenseCategories.any { it.id == targetCategory!!.id }
-                                    if (targetCategory.id != "undefined") {
-                                        if (isCatExpense != isExpense) {
-                                            isExpense = isCatExpense
-                                        }
-                                    }
-                                    selectedCategory = targetCategory
-                                }
-                            } catch (e: Throwable) { // Catch Throwable to be safe
-                                // Error -> Undefined
-                                val undef = (expenseCategories + incomeCategories).find { it.id == "undefined" }
-                                if (undef != null) selectedCategory = undef
-                            } finally {
-                                isClassifying = false
+                    // Observe external classification result
+                    LaunchedEffect(classificationResult) {
+                         classificationResult?.let { result ->
+                             // Prepare list of all available categories including "undefined"
+                            val allCats = expenseCategories + incomeCategories
+                            
+                            // Logic: Use result ID, or fallback to "undefined"
+                            var targetCategory: CategoryItem? = null
+                            
+                            if (result.categoryId.isNotEmpty()) {
+                                targetCategory = allCats.find { it.id == result.categoryId }
                             }
-                        }
+                            
+                            // If not found, try finding "undefined"
+                            if (targetCategory == null) {
+                                targetCategory = allCats.find { it.id == "undefined" }
+                            }
+                            
+                            if (targetCategory != null) {
+                                // Context switch logic
+                                val isCatExpense = expenseCategories.any { it.id == targetCategory.id }
+                                if (targetCategory.id != "undefined") {
+                                    if (isCatExpense != isExpense) {
+                                        isExpense = isCatExpense
+                                    }
+                                }
+                                selectedCategory = targetCategory
+                            }
+                         }
                     }
-                    
-//                    LaunchedEffect(note) {
-//                        if (note.length > 3 && isAIEnabled) {
-//                            kotlinx.coroutines.delay(800) // Debounce 800ms
-//                            performClassification()
-//                        }
-//                    }
                     
                     OutlinedTextField(
                         value = note,
@@ -394,37 +383,24 @@ fun AddExpenseScreen(
                         }
                         
                         // AI Classify Button (Visible if AI Enabled)
+                        // AI Classify Button (Visible if AI Enabled)
                         if (isAIEnabled) {
-                            if (isClassifying) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = themeColor
+                            IconButton(
+                                onClick = {
+                                    if (note.isBlank()) {
+                                        android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onRequestClassifyNow(note)
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoFixHigh,
+                                    contentDescription = "AI Classify",
+                                    tint = themeColor,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        if (note.isBlank()) {
-                                            android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            scope.launch { 
-                                                try {
-                                                    performClassification() 
-                                                } catch (e: Throwable) {
-                                                    // Prevent crash
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.AutoFixHigh,
-                                        contentDescription = "AI Classify",
-                                        tint = themeColor,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
                             }
                         }
                     }

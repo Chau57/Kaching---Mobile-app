@@ -35,8 +35,9 @@ class AddExpenseActivity : AppCompatActivity() {
     private var isExpense = true
 
     // Auto-classify state
-    private val isAutoClassifyEnabled = mutableStateOf(false)
-    private var autoClassifyJob: Job? = null
+    // removed automatic toggle state
+    // private val isAutoClassifyEnabled = mutableStateOf(false) 
+    // private var autoClassifyJob: Job? = null
 
     // Last auto-classify suggestion metadata (used for recording training labels)
     private var suggestedCategoryId: String? = null
@@ -91,13 +92,7 @@ class AddExpenseActivity : AppCompatActivity() {
                         // show the legacy bottom sheet picker
                         showCategoryPicker(isExpenseArg)
                     },
-                    onClassifyRequest = { text ->
-                        // Called from Compose when user explicitly requests classification ("Classify now")
-                        lifecycleScope.launch {
-                            val r = classifyWithAI(text)
-                            classificationResultState.value = r
-                        }
-                    },
+
                     // New optional callbacks for Compose -> Activity integration (Compose screen should be updated to
                     // invoke these when user toggles auto-classify, types description, or requests classify now).
                     onAutoClassifyToggle = { enabled, currentText ->
@@ -235,6 +230,32 @@ class AddExpenseActivity : AppCompatActivity() {
             }
         }
 
+
+
+        // Save to Database
+        lifecycleScope.launch(Dispatchers.IO) {
+            val app = application as KachingApplication
+            val transaction = com.chulo.kaching.data.Transaction(
+                id = if (editingTransactionId != -1) editingTransactionId else 0,
+                amount = amount,
+                content = note,
+                category = finalCategoryName, // Store Name
+                timestamp = timestamp,
+                source = com.chulo.kaching.data.TransactionSource.MANUAL,
+                isExpense = isExpenseArg,
+                // Optional: store category ID in rawBody or separate field if needed, but 'category' is usually name
+                // Ideally schema has categoryId, but Transaction data class has 'category' string.
+                // Depending on app logic, might store ID or Name. Usually Name for display.
+                // Using finalCategoryIdForRecording if needed, but let's stick to Name as per existing pattern.
+            )
+            
+            if (editingTransactionId != -1) {
+                app.repository.update(transaction)
+            } else {
+                app.repository.insert(transaction)
+            }
+        }
+
         if (editingTransactionId != -1) {
             Toast.makeText(this, "✨ Transaction updated!", Toast.LENGTH_SHORT).show()
         } else {
@@ -244,37 +265,15 @@ class AddExpenseActivity : AppCompatActivity() {
     }
 
     /**
-     * Toggle handler called from Compose when user flips the auto-classify switch.
-     * If enabled and currentText is long enough, trigger a classification (offline only by default).
-     */
-    private fun onAutoClassifyToggle(enabled: Boolean, currentText: String) {
-        isAutoClassifyEnabled.value = enabled
-        if (enabled) {
-            if (currentText.length >= 3) {
-                lifecycleScope.launch { triggerAutoClassify(currentText, allowGemini = false) }
-            }
-        } else {
-            // reset suggestion
-            suggestedCategoryId = null
-            classificationSource = CategoryClassifierManager.ClassificationSource.FALLBACK
-            classificationConfidence = 0f
-            classificationResultState.value = null
-        }
-    }
-
-    /**
-     * Called by Compose when description changes. Debounces and triggers offline classification when enabled.
+     * Called by Compose when description changes.
+     * Auto-trigger removed as per user request.
      */
     private fun onDescriptionChanged(text: String) {
-        if (!isAutoClassifyEnabled.value) return
+       // No-op
+    }
 
-        if (text.length < 3) return
-
-        autoClassifyJob?.cancel()
-        autoClassifyJob = lifecycleScope.launch {
-            delay(500)
-            triggerAutoClassify(text, allowGemini = false)
-        }
+    private fun onAutoClassifyToggle(enabled: Boolean, text: String) {
+        // No-op
     }
 
     /**
@@ -338,7 +337,5 @@ class AddExpenseActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Cancel any running debounce job
-        autoClassifyJob?.cancel()
     }
 }
