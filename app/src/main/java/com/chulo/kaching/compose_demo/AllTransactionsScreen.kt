@@ -130,16 +130,12 @@ fun AllTransactionsScreen(
             }
 
             // Expense Items (show first 3)
-            items(expenses.take(3)) { transaction ->
-                val dashTrans = mapToDashboardTransaction(transaction)
-                SharedTransactionItem(
-                    transaction = dashTrans,
             // Expense Items
             val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
             items(displayedExpenses) { transaction ->
-                TransactionItemCard(
-                    transaction = transaction,
-                    amountColor = ExpenseRed,
+                val dashTrans = mapToDashboardTransaction(transaction)
+                SharedTransactionItem(
+                    transaction = dashTrans,
                     onClick = { onTransactionClick(transaction) }
                 )
             }
@@ -168,16 +164,12 @@ fun AllTransactionsScreen(
             }
 
             // Income Items (show first 3)
-            items(incomes.take(3)) { transaction ->
-                val dashTrans = mapToDashboardTransaction(transaction)
-                SharedTransactionItem(
-                    transaction = dashTrans,
             // Income Items
             val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
             items(displayedIncomes) { transaction ->
-                TransactionItemCard(
-                    transaction = transaction,
-                    amountColor = IncomeGreen,
+                val dashTrans = mapToDashboardTransaction(transaction)
+                SharedTransactionItem(
+                    transaction = dashTrans,
                     onClick = { onTransactionClick(transaction) }
                 )
             }

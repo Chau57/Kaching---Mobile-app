@@ -287,7 +287,7 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
     }
     
     val emoji = matchedCategory?.emoji ?: "📝"
-    val iconResId = matchedCategory?.iconResId
+    // iconResId removed
     
     return DashboardTransaction(
         id = this.id,
@@ -302,6 +302,5 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         category = this.category,
         timestamp = this.timestamp,
         walletType = this.walletType
-        iconResId = iconResId
     )
 }

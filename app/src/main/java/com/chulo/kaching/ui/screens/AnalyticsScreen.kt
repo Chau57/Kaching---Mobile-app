@@ -62,8 +62,8 @@ fun AnalyticsScreen() {
         factory = AnalyticsViewModelFactory(repository)
     )
 
-    val spending by viewModel.monthlySpending.collectAsState(initial = 0L)
-    val categoryTotals by viewModel.categoryTotals.collectAsState(initial = emptyList())
+    val spending by viewModel.monthlySpending.collectAsState()
+    val categoryTotals by viewModel.categoryTotals.collectAsState()
     
     // Report Period State
     var selectedPeriod by remember { mutableStateOf(ReportPeriod.MONTH) }
@@ -72,6 +72,74 @@ fun AnalyticsScreen() {
     var selectedWeek by remember { mutableStateOf(calendar.get(Calendar.WEEK_OF_YEAR)) }
     var selectedMonth by remember { mutableStateOf(calendar.get(Calendar.MONTH)) }
     var selectedYear by remember { mutableStateOf(calendar.get(Calendar.YEAR)) }
+
+    // Custom Week: 7 Days from Selected Date
+    var weekStartMillis by remember { 
+        mutableStateOf(Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            // Default to Monday of current week if desired, or just today
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        }.timeInMillis) 
+    }
+    
+    // Custom Range State
+    var customStartMillis by remember { 
+        mutableStateOf(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -30) }.timeInMillis) 
+    }
+    var customEndMillis by remember { 
+        mutableStateOf(System.currentTimeMillis()) 
+    }
+    
+    // Trigger filter update when selection changes
+    LaunchedEffect(selectedPeriod, selectedDay, selectedWeek, selectedMonth, selectedYear, customStartMillis, customEndMillis, weekStartMillis) {
+        val (start, end) = when (selectedPeriod) {
+            ReportPeriod.DAY -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.set(Calendar.HOUR_OF_DAY, 23)
+                cal.set(Calendar.MINUTE, 59)
+                cal.set(Calendar.SECOND, 59)
+                cal.set(Calendar.MILLISECOND, 999)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.WEEK -> {
+                // Arbitrary 7-Day Week from weekStartMillis
+                val s = weekStartMillis
+                val cal = Calendar.getInstance().apply { timeInMillis = s }
+                cal.add(Calendar.DAY_OF_YEAR, 6)
+                cal.set(Calendar.HOUR_OF_DAY, 23)
+                cal.set(Calendar.MINUTE, 59)
+                cal.set(Calendar.SECOND, 59)
+                cal.set(Calendar.MILLISECOND, 999)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.MONTH -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, selectedMonth, 1, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.add(Calendar.MONTH, 1)
+                cal.add(Calendar.MILLISECOND, -1)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.YEAR -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, Calendar.JANUARY, 1, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.set(selectedYear, Calendar.DECEMBER, 31, 23, 59, 59)
+                s to cal.timeInMillis
+            }
+
+            ReportPeriod.CUSTOM -> customStartMillis to customEndMillis
+        }
+        viewModel.setDateRange(start, end)
+    }
     
     // Smart Insight visibility
     var showInsight by remember { mutableStateOf(true) }
@@ -89,10 +157,21 @@ fun AnalyticsScreen() {
             }
             java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(cal.time)
         }
-        ReportPeriod.WEEK -> "Week $selectedWeek, $selectedYear"
+        ReportPeriod.WEEK -> {
+            // Display range: Start - End
+            val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
+            val sdf = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH)
+            val startText = sdf.format(cal.time)
+            cal.add(Calendar.DAY_OF_YEAR, 6)
+            val endText = sdf.format(cal.time)
+            "$startText - $endText"
+        }
         ReportPeriod.MONTH -> "${months[selectedMonth]} $selectedYear"
         ReportPeriod.YEAR -> "$selectedYear"
-        ReportPeriod.CUSTOM -> "Custom Range"
+        ReportPeriod.CUSTOM -> {
+            val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH)
+            "${sdf.format(customStartMillis)} - ${sdf.format(customEndMillis)}"
+        }
     }
     
     // Use harmonious chart colors from KachingColors
@@ -155,10 +234,9 @@ fun AnalyticsScreen() {
                             selectedYear = cal.get(Calendar.YEAR)
                         }
                         ReportPeriod.WEEK -> {
-                            if (selectedWeek == 1) {
-                                selectedWeek = 52
-                                selectedYear--
-                            } else selectedWeek--
+                            val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
+                            cal.add(Calendar.DAY_OF_YEAR, -7)
+                            weekStartMillis = cal.timeInMillis
                         }
                         ReportPeriod.MONTH -> {
                             if (selectedMonth == 0) {
@@ -184,10 +262,9 @@ fun AnalyticsScreen() {
                             selectedYear = cal.get(Calendar.YEAR)
                         }
                         ReportPeriod.WEEK -> {
-                            if (selectedWeek == 52) {
-                                selectedWeek = 1
-                                selectedYear++
-                            } else selectedWeek++
+                            val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
+                            cal.add(Calendar.DAY_OF_YEAR, 7)
+                            weekStartMillis = cal.timeInMillis
                         }
                         ReportPeriod.MONTH -> {
                             if (selectedMonth == 11) {
@@ -198,7 +275,15 @@ fun AnalyticsScreen() {
                         ReportPeriod.YEAR -> selectedYear++
                         ReportPeriod.CUSTOM -> { /* Open date picker */ }
                     }
-                }
+                },
+                customStart = customStartMillis,
+                customEnd = customEndMillis,
+                onCustomRangeChange = { start, end ->
+                    customStartMillis = start
+                    customEndMillis = end
+                },
+                weekStart = weekStartMillis,
+                onWeekStartChange = { weekStartMillis = it }
             )
         }
         
@@ -216,10 +301,7 @@ fun AnalyticsScreen() {
         item {
             DonutChartCard(
                 totalAmount = spending,
-                categoryTotals = categoryTotals,
-                chartColors = categoryTotals.map { 
-                    com.chulo.kaching.compose_demo.getCategoryById(it.category).color.toArgb() 
-                }
+                categoryTotals = categoryTotals
             )
         }
         
@@ -261,7 +343,12 @@ fun ReportPeriodSelector(
     currentDay: Int,
     onDateSelected: (day: Int, week: Int, month: Int, year: Int) -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    customStart: Long,
+    customEnd: Long,
+    onCustomRangeChange: (Long, Long) -> Unit,
+    weekStart: Long,
+    onWeekStartChange: (Long) -> Unit
 ) {
     val context = LocalContext.current
     var showPeriodDialog by remember { mutableStateOf(false) }
@@ -301,9 +388,9 @@ fun ReportPeriodSelector(
             Column {
                 Text(
                     text = currentDateText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    fontSize = 22.sp, // Larger for clarity
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Primary // Highlight color
                 )
                 Text(
                     text = "${selectedPeriod.label} Report",
@@ -385,7 +472,7 @@ fun ReportPeriodSelector(
                     when (selectedPeriod) {
                         ReportPeriod.DAY -> {
                             // Day Picker - Use native DatePicker
-                            Text("Tap below to select date:", fontSize = 12.sp, color = TextSecondary)
+                            Text("Tap the calendar icon above to change date", fontSize = 12.sp, color = TextSecondary)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -542,93 +629,120 @@ fun ReportPeriodSelector(
                                 }
                             }
                             
-                            // Week headers
+                            // Standard Mon-Sun Calendar
+                            val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                            
+                            // Render Headers
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
-                                listOf("W", "M", "T", "W", "T", "F", "S", "S").forEach { day ->
+                                weekDays.forEach { day ->
                                     Text(
-                                        day, 
-                                        fontSize = 10.sp, 
+                                        day,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = TextSecondary,
+                                        color = TextHint,
                                         modifier = Modifier.weight(1f),
                                         textAlign = TextAlign.Center
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
                             
-                            // Calendar grid with selectable weeks
-                            weekCalendar.set(Calendar.YEAR, tempSelectedYear)
-                            weekCalendar.set(Calendar.MONTH, tempSelectedMonth)
-                            weekCalendar.set(Calendar.DAY_OF_MONTH, 1)
-                            
-                            val firstDayOfWeek = weekCalendar.get(Calendar.DAY_OF_WEEK)
-                            // Convert to Monday-start (Mon=1 ... Sun=7)
-                            val startOffset = if (firstDayOfWeek == Calendar.SUNDAY) 7 else firstDayOfWeek - 1
-                            val daysInMonth = weekCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-                            
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                var dayCounter = 1
-                                for (week in 0..5) {
-                                    if (dayCounter > daysInMonth) break
+                            // Render Grid Rows
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Determine 1st of Month
+                                val firstOfMonth = Calendar.getInstance().apply {
+                                    set(tempSelectedYear, tempSelectedMonth, 1, 0, 0, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
+                                
+                                // Determine Start of Grid (First Monday)
+                                // If 1st is Mon, start there. If Wed, go back 2 days.
+                                // Calendar.DAY_OF_WEEK: Sun=1, Mon=2...
+                                val dow = firstOfMonth.get(Calendar.DAY_OF_WEEK)
+                                val daysBack = if (dow == Calendar.SUNDAY) 6 else dow - 2
+                                
+                                val gridStartCal = (firstOfMonth.clone() as Calendar).apply {
+                                    add(Calendar.DAY_OF_YEAR, -daysBack)
+                                }
+                                
+                                for (weekOffset in 0..5) {
+                                    // Row represents a Mon-Sun week
+                                    val rowStartCal = (gridStartCal.clone() as Calendar).apply {
+                                        add(Calendar.DAY_OF_YEAR, weekOffset * 7)
+                                    }
                                     
-                                    weekCalendar.set(Calendar.DAY_OF_MONTH, minOf(dayCounter, daysInMonth))
-                                    val weekNum = weekCalendar.get(Calendar.WEEK_OF_YEAR)
-                                    val isSelectedWeek = weekNum == tempSelectedWeek
+                                    // Determine week number from the "representative" day (e.g., Thursday of this week)
+                                    // Standard ISO approach
+                                    val repDay = (rowStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 3) }
+                                    val currentWeekNum = repDay.get(Calendar.WEEK_OF_YEAR)
+                                    
+                                    if (weekOffset > 0 && rowStartCal.get(Calendar.MONTH) != tempSelectedMonth && rowStartCal.get(Calendar.MONTH) != (tempSelectedMonth + 11)%12) {
+                                        // Provide exit if we drifted far (simple check)
+                                        // or just limit 5 rows
+                                    }
+
+                                    // Determine week number from the "representative" day
+                                    // But logic is now: Arbitrary Start.
+                                    
+                                    // Row (Mon-Sun still).
+                                    // Click on Day -> Set weekStart.
                                     
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            // Row background removed to only highlight valid days
-                                            .clickable { tempSelectedWeek = weekNum }
                                             .padding(vertical = 4.dp),
                                         horizontalArrangement = Arrangement.SpaceEvenly,
-                                        verticalAlignment = Alignment.CenterVertically // Fix alignment
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Week number
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(1f) // Match day aspect ratio
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(if (isSelectedWeek) Primary else BackgroundGray100),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                "$weekNum",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelectedWeek) Color.White else TextSecondary
-                                            )
-                                        }
-                                        
-                                        // Days of the week
-                                        for (col in 1..7) {
-                                            val displayDay = if (week == 0 && col < startOffset) {
-                                                ""
-                                            } else if (dayCounter <= daysInMonth) {
-                                                val d = dayCounter.toString()
-                                                dayCounter++
-                                                d
-                                            } else ""
+                                        for (dayOffset in 0..6) {
+                                            val currentDayCal = (rowStartCal.clone() as Calendar).apply {
+                                                add(Calendar.DAY_OF_YEAR, dayOffset)
+                                                set(Calendar.HOUR_OF_DAY, 0)
+                                                set(Calendar.MINUTE, 0)
+                                                set(Calendar.SECOND, 0)
+                                                set(Calendar.MILLISECOND, 0)
+                                            }
                                             
-                                            val isDayInSelectedWeek = isSelectedWeek && displayDay.isNotEmpty()
+                                            val dayMillis = currentDayCal.timeInMillis
+                                            
+                                            // Check if part of selected 7-day period
+                                            // period = weekStart .. weekStart+6d
+                                            // Normalize weekStart
+                                            val wsCal = Calendar.getInstance().apply { 
+                                                timeInMillis = weekStart
+                                                set(Calendar.HOUR_OF_DAY, 0)
+                                                set(Calendar.MINUTE, 0)
+                                                set(Calendar.SECOND, 0)
+                                                set(Calendar.MILLISECOND, 0)
+                                            }
+                                            val wsMillis = wsCal.timeInMillis
+                                            val diff = (dayMillis - wsMillis) / (24*3600*1000)
+                                            val isSelected = diff in 0..6
+                                            
+                                            val isCurrentMonth = currentDayCal.get(Calendar.MONTH) == tempSelectedMonth
+                                            val displayDay = currentDayCal.get(Calendar.DAY_OF_MONTH).toString()
                                             
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
                                                     .clip(CircleShape)
-                                                    .background(if (isDayInSelectedWeek) Primary.copy(alpha = 0.2f) else Color.Transparent),
+                                                    .background(if (isSelected) Primary.copy(alpha = 0.2f) else Color.Transparent)
+                                                    .clickable {
+                                                        // Set this day as start of week
+                                                        onWeekStartChange(dayMillis)
+                                                    },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     displayDay,
                                                     fontSize = 11.sp,
-                                                    color = if (isDayInSelectedWeek) Primary else TextPrimary,
+                                                    color = if (isSelected) Primary else if (isCurrentMonth) TextPrimary else TextSecondary.copy(alpha = 0.5f),
                                                     textAlign = TextAlign.Center
                                                 )
                                             }
@@ -637,17 +751,12 @@ fun ReportPeriodSelector(
                                 }
                             }
                             
-                            // Show selected week date range
+                            // Show selected week date range (Using weekStart)
                             Spacer(Modifier.height(12.dp))
-                            val weekRangeCal = Calendar.getInstance().apply {
-                                set(Calendar.YEAR, tempSelectedYear)
-                                set(Calendar.WEEK_OF_YEAR, tempSelectedWeek)
-                                set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-                            }
-                            val weekStart = weekRangeCal.time
-                            weekRangeCal.add(Calendar.DAY_OF_WEEK, 6)
-                            val weekEnd = weekRangeCal.time
-                            val weekDateFormat = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH)
+                            val wsCal = Calendar.getInstance().apply { timeInMillis = weekStart }
+                            val wsText = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH).format(wsCal.time)
+                            wsCal.add(Calendar.DAY_OF_YEAR, 6)
+                            val weText = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH).format(wsCal.time)
                             
                             Row(
                                 modifier = Modifier
@@ -659,7 +768,7 @@ fun ReportPeriodSelector(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "📅 Week $tempSelectedWeek: ${weekDateFormat.format(weekStart)} → ${weekDateFormat.format(weekEnd)}",
+                                    "📅 Week: $wsText → $weText",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Primary
@@ -669,12 +778,7 @@ fun ReportPeriodSelector(
                         
                         ReportPeriod.CUSTOM -> {
                             // Custom Range - Combined Date Range Display
-                            var startDate by remember { 
-                                mutableStateOf(Calendar.getInstance().apply { add(Calendar.MONTH, -1) }.time) 
-                            }
-                            var endDate by remember { 
-                                mutableStateOf(Calendar.getInstance().time) 
-                            }
+                            // Use passed params: customStart, customEnd
                             val dateFormat = remember { java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH) }
                             
                             Text("📅 Custom Date Range", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
@@ -698,13 +802,15 @@ fun ReportPeriodSelector(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Primary.copy(alpha = 0.1f))
                                         .clickable {
-                                            val cal = Calendar.getInstance().apply { time = startDate }
+                                            val cal = Calendar.getInstance().apply { timeInMillis = customStart }
                                             android.app.DatePickerDialog(
                                                 context,
                                                 { _, year, month, day ->
-                                                    startDate = Calendar.getInstance().apply {
-                                                        set(year, month, day)
-                                                    }.time
+                                                    val newStart = Calendar.getInstance().apply {
+                                                        set(year, month, day, 0, 0, 0)
+                                                        set(Calendar.MILLISECOND, 0)
+                                                    }.timeInMillis
+                                                    onCustomRangeChange(newStart, customEnd)
                                                 },
                                                 cal.get(Calendar.YEAR),
                                                 cal.get(Calendar.MONTH),
@@ -716,7 +822,7 @@ fun ReportPeriodSelector(
                                 ) {
                                     Text("From", fontSize = 10.sp, color = TextSecondary)
                                     Text(
-                                        dateFormat.format(startDate),
+                                        dateFormat.format(customStart),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Primary
@@ -739,13 +845,15 @@ fun ReportPeriodSelector(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Primary.copy(alpha = 0.1f))
                                         .clickable {
-                                            val cal = Calendar.getInstance().apply { time = endDate }
+                                            val cal = Calendar.getInstance().apply { timeInMillis = customEnd }
                                             android.app.DatePickerDialog(
                                                 context,
                                                 { _, year, month, day ->
-                                                    endDate = Calendar.getInstance().apply {
-                                                        set(year, month, day)
-                                                    }.time
+                                                    val newEnd = Calendar.getInstance().apply {
+                                                        set(year, month, day, 23, 59, 59)
+                                                        set(Calendar.MILLISECOND, 999)
+                                                    }.timeInMillis
+                                                    onCustomRangeChange(customStart, newEnd)
                                                 },
                                                 cal.get(Calendar.YEAR),
                                                 cal.get(Calendar.MONTH),
@@ -757,7 +865,7 @@ fun ReportPeriodSelector(
                                 ) {
                                     Text("To", fontSize = 10.sp, color = TextSecondary)
                                     Text(
-                                        dateFormat.format(endDate),
+                                        dateFormat.format(customEnd),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Primary
@@ -766,7 +874,7 @@ fun ReportPeriodSelector(
                             }
                             
                             // Duration preview
-                            val daysDiff = ((endDate.time - startDate.time) / (1000 * 60 * 60 * 24)).toInt()
+                            val daysDiff = ((customEnd - customStart) / (1000 * 60 * 60 * 24)).toInt()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -999,24 +1107,7 @@ fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
     val categoryColor = catInfo.color
     val categoryName = catInfo.name
     val iconResId = catInfo.iconResId
-    // Lookup category details
-    val matchedCategory = remember(category.category) {
-        com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
-            it.name.equals(category.category, ignoreCase = true) 
-        }
-    }
-    
-    val emoji = matchedCategory?.emoji ?: "📝"
-    val categoryColor = if (matchedCategory != null) {
-        try {
-            Color(android.graphics.Color.parseColor(matchedCategory.colorHex))
-        } catch (e: Exception) {
-            Color.Gray
-        }
-    } else {
-        Color.Gray
-    }
-    val iconResId = matchedCategory?.iconResId
+    // Local lookdup logic removed in favor of shared helper above
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1162,7 +1253,37 @@ fun LegendItem(color: Color, label: String) {
 // Local helpers removed to prefer shared CategoryHelper
 // Use com.chulo.kaching.compose_demo.getCategoryById instead
 
+
+
 fun formatCurrency(amount: Long): String {
     val formatter = java.text.DecimalFormat("#,###")
     return "${formatter.format(amount)}đ"
 }
+
+// Helper for Custom Week Range (Standard ISO-like but clipped to Year maybe?)
+// User requested "Week 1 starts Jan 1".
+// But UI is Mon-Sun.
+// We'll return the standard week range for that Week Number.
+fun getCustomWeekRange(year: Int, weekOfYear: Int): Pair<Long, Long> {
+    val cal = Calendar.getInstance()
+    cal.set(Calendar.YEAR, year)
+    cal.set(Calendar.WEEK_OF_YEAR, weekOfYear)
+    cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    
+    val startMillis = cal.timeInMillis
+    
+    cal.add(Calendar.DAY_OF_YEAR, 6)
+    cal.set(Calendar.HOUR_OF_DAY, 23)
+    cal.set(Calendar.MINUTE, 59)
+    cal.set(Calendar.SECOND, 59)
+    cal.set(Calendar.MILLISECOND, 999)
+    
+    val endMillis = cal.timeInMillis
+    
+    return startMillis to endMillis
+}
+

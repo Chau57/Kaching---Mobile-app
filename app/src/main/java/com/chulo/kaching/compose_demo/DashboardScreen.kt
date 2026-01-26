@@ -307,95 +307,10 @@ fun FinanceInfoCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TransactionItem(transaction: DashboardTransaction, onClick: () -> Unit) {
-    // Get category info for proper icon/color
-    val categoryInfo = if (transaction.category.isNotEmpty()) {
-        getCategoryById(transaction.category)
-    } else null
-    
-    val displayColor = categoryInfo?.color ?: transaction.color
-    val displayEmoji = categoryInfo?.emoji ?: transaction.emoji
-    // Use mapped icon if available
-    val iconResId = transaction.iconResId ?: categoryInfo?.iconResId
-    
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(displayColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (iconResId != null) {
-                    Icon(
-                        painter = painterResource(id = iconResId),
-                        contentDescription = null,
-                        tint = displayColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                } else {
-                    Text(
-                        text = displayEmoji,
-                        fontSize = 20.sp
-                    )
-                }
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.title,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextPrimary
-                )
-                Text(
-                    text = transaction.date,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-            
-            Text(
-                text = (if (transaction.isExpense) "- " else "+ ") + transaction.amount,
-                color = if (transaction.isExpense) Expense else Income,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
+// TransactionItem moved to SharedTransactionItem.kt
 
 // Dummy Data
-data class DashboardTransaction(
-    val id: Int = 0,
-    val title: String,
-    val amount: String,
-    val rawAmount: Long = 0L, // Added for passing to Edit Screen
-    val date: String,
-    val emoji: String,
-    val color: Color,
-    val isExpense: Boolean,
-    
-    val content: String = "",
-    val category: String = "",
-    val timestamp: Long = 0L,
-    val iconResId: Int? = null // New field
-)
+// DashboardTransaction moved to SharedTransactionItem.kt
 
 fun getDummyTransactions() = listOf(
     DashboardTransaction(title = "Grocery Shopping", amount = "120,500đ", date = "Today at 10:00 AM", emoji = "🛒", color = Peach, isExpense = true),
