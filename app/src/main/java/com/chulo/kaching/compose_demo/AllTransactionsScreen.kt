@@ -1,13 +1,18 @@
 package com.chulo.kaching.compose_demo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,13 +44,21 @@ fun AllTransactionsScreen(
     totalEarnings: Long,
     onBack: () -> Unit,
     onTransactionClick: (TransactionDisplay) -> Unit = {},
+    onTransactionDelete: (TransactionDisplay) -> Unit = {},
     showBackButton: Boolean = true
 ) {
     var isExpensesExpanded by remember { mutableStateOf(false) }
     var isIncomeExpanded by remember { mutableStateOf(false) }
+    val ExpandedHeight = 500.dp
+    val CollapsedHeight = 200.dp
+    
+    // Optimistic removal state
+    val dismissedIds = remember { mutableStateListOf<Int>() }
+
     val ExpenseRed = Color(0xFFE53935)
     val IncomeGreen = Color(0xFF43A047)
     val BackgroundColor = Color(0xFFF8F9FA)
+
     val CardColor = Color.White
     val TextPrimary = Color(0xFF1A1A2E)
     val TextSecondary = Color(0xFF6B7280)
@@ -127,13 +140,54 @@ fun AllTransactionsScreen(
             }
 
             // Expense Items (show first 3)
-            val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
-            items(displayedExpenses) { transaction ->
+            val baseExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
+            val displayedExpenses = baseExpenses.filter { it.id !in dismissedIds }
+            
+            items(
+                items = displayedExpenses,
+                key = { it.id }
+            ) { transaction ->
                 val dashTrans = mapToDashboardTransaction(transaction)
-                SharedTransactionItem(
-                    transaction = dashTrans,
-                    onClick = { onTransactionClick(transaction) }
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = {
+                        if (it == SwipeToDismissBoxValue.EndToStart) {
+                            dismissedIds.add(transaction.id)
+                            onTransactionDelete(transaction)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    positionalThreshold = { totalDistance -> totalDistance * 0.25f }
                 )
+
+                SwipeToDismissBox(
+                    state = dismissState,
+                    backgroundContent = {
+                        val color = Color(0xFFFF1744) // Vibrant Red
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                                .background(color)
+                                .padding(horizontal = 24.dp), // More horizontal padding
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp) // Slightly larger icon
+                            )
+                        }
+                    },
+                    enableDismissFromStartToEnd = false
+                ) {
+                    SharedTransactionItem(
+                        transaction = dashTrans,
+                        onClick = { onTransactionClick(transaction) }
+                    )
+                }
             }
 
             // My Income Section (Renamed from All My Income)
@@ -160,13 +214,54 @@ fun AllTransactionsScreen(
             }
 
             // Income Items (show first 3)
-            val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
-            items(displayedIncomes) { transaction ->
+            val baseIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
+            val displayedIncomes = baseIncomes.filter { it.id !in dismissedIds }
+            
+            items(
+                items = displayedIncomes,
+                key = { it.id }
+            ) { transaction ->
                 val dashTrans = mapToDashboardTransaction(transaction)
-                SharedTransactionItem(
-                    transaction = dashTrans,
-                    onClick = { onTransactionClick(transaction) }
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = {
+                         if (it == SwipeToDismissBoxValue.EndToStart) {
+                            dismissedIds.add(transaction.id)
+                            onTransactionDelete(transaction)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    positionalThreshold = { totalDistance -> totalDistance * 0.25f }
                 )
+
+                SwipeToDismissBox(
+                    state = dismissState,
+                    backgroundContent = {
+                        val color = Color(0xFFFF1744) // Vibrant Red
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(color)
+                                .padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    },
+                    enableDismissFromStartToEnd = false
+                ) {
+                    SharedTransactionItem(
+                        transaction = dashTrans,
+                        onClick = { onTransactionClick(transaction) }
+                    )
+                }
             }
 
             // Bottom spacer for navigation bar
@@ -230,6 +325,7 @@ fun AllTransactionsScreenPreview() {
         expenses = sampleExpenses,
         incomes = sampleIncomes,
         totalEarnings = 1240000,
-        onBack = {}
+        onBack = {},
+        onTransactionDelete = {}
     )
 }
