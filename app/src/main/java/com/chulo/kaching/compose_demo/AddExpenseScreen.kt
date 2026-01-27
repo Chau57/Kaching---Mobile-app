@@ -2,12 +2,9 @@
 
 package com.chulo.kaching.compose_demo
 
-import android.app.DatePickerDialog
-import android.content.Context
 import androidx.compose.animation.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -23,20 +20,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.scale
 import com.chulo.kaching.R
 import com.chulo.kaching.data.WalletType
-import java.text.SimpleDateFormat
+import com.chulo.kaching.ui.screens.SmartAddScreen
 import java.util.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -45,87 +39,6 @@ import kotlinx.coroutines.delay
  * Add Expense Screen
  * App Theme (Green) with English Interface
  */
-
-// Use App Colors from Color.kt
-// Primary = Green
-// Income = Green
-// Expense = Red
-
-data class CategoryItem(
-    val id: String,
-    val name: String,
-    val iconResId: Int,
-    val color: Color = Color.LightGray
-)
-
-// ========== EXPENSE CATEGORIES ==========
-// Group 1: Daily
-val dailyExpenseCategories = listOf(
-    CategoryItem("supermarket", "Supermarket", R.drawable.ic_cat_supermarket, Color(0xFFFF7043)),
-    CategoryItem("dining", "Dining", R.drawable.ic_cat_dining, Color(0xFF4CAF50)),
-    CategoryItem("transport", "Transport", R.drawable.ic_cat_car, Color(0xFF42A5F5)),
-)
-
-// Group 2: Incidental
-val incidentalCategories = listOf(
-    CategoryItem("education", "Education", R.drawable.ic_cat_graduation, Color(0xFF5C6BC0)),
-    CategoryItem("shopping", "Shopping", R.drawable.ic_cat_bag, Color(0xFFEC407A)),
-    CategoryItem("entertainment", "Entertainment", R.drawable.ic_cat_movie, Color(0xFFAB47BC)),
-    CategoryItem("beauty", "Beauty", R.drawable.ic_cat_beautify, Color(0xFFF48FB1)),
-    CategoryItem("health", "Health", R.drawable.ic_cat_heart, Color(0xFFEF5350)),
-    CategoryItem("charity", "Charity", R.drawable.ic_cat_charity, Color(0xFF26A69A)),
-)
-
-// Group 3: Fixed
-val fixedCategories = listOf(
-    CategoryItem("bills", "Bills", R.drawable.ic_cat_receipt, Color(0xFF78909C)),
-    CategoryItem("housing", "Housing", R.drawable.ic_cat_house, Color(0xFF8D6E63)),
-    CategoryItem("family", "Family", R.drawable.ic_cat_people, Color(0xFFFF8A65)),
-)
-
-// Group 4: Investment
-val investmentCategories = listOf(
-    CategoryItem("invest", "Invest", R.drawable.ic_cat_invest, Color(0xFF66BB6A)),
-    CategoryItem("study", "Study", R.drawable.ic_cat_book, Color(0xFF29B6F6)),
-)
-
-// All expense categories
-val expenseCategories = dailyExpenseCategories + incidentalCategories + fixedCategories + 
-    listOf(
-        CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
-        CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE))
-    )
-
-// ========== INCOME CATEGORIES ==========
-val incomeCategories = listOf(
-    CategoryItem("debt_collect", "Debt", R.drawable.ic_cat_debt, Color(0xFFF48FB1)),
-    CategoryItem("business", "Business", R.drawable.ic_cat_chart, Color(0xFF4CAF50)),
-    CategoryItem("profit", "Profit", R.drawable.ic_cat_profit, Color(0xFF66BB6A)),
-    CategoryItem("bonus", "Bonus", R.drawable.ic_cat_bonus, Color(0xFFFFD54F)),
-    CategoryItem("subsidy", "Subsidy", R.drawable.ic_cat_subsidy, Color(0xFF4DB6AC)),
-    CategoryItem("salary", "Salary", R.drawable.ic_cat_salary, Color(0xFF9575CD)),
-    CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
-    CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE)),
-)
-
-data class EditTransactionData(
-    val id: Long = 0,
-    val amount: Long = 0,
-    val note: String = "",
-    val categoryId: String = "food",
-    val isExpense: Boolean = true,
-    val timestamp: Long = System.currentTimeMillis(),
-    val walletType: WalletType = WalletType.CASH
-)
-
-data class AIClassificationResult(
-    val category: String = "",
-    val categoryId: String = "",
-    val categoryName: String = "",
-    val confidence: Float = 0f,
-    val source: String = "",
-    val isConfident: Boolean = false
-)
 
 @Preview(showBackground = true)
 @Composable
@@ -157,6 +70,9 @@ fun AddExpenseScreen(
     var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "") }
     var note by remember { mutableStateOf(initialEditData?.note ?: "") }
     
+    // Smart Add Overlay State
+    var showSmartAdd by remember { mutableStateOf(false) }
+
     // Notify parent when note changes
     LaunchedEffect(note) {
         onDescriptionChanged(note)
@@ -165,7 +81,6 @@ fun AddExpenseScreen(
     val categories = if (isExpense) expenseCategories else incomeCategories
     
     // Default to first PRIORITY item, not just first category
-    // FIX: Check initialEditData first!
     val allCategories = expenseCategories + incomeCategories
     val initialCategory = if (initialEditData != null) {
         allCategories.find { it.id == initialEditData.categoryId }
@@ -207,6 +122,21 @@ fun AddExpenseScreen(
         }
     }
 
+    // If Smart Add is showing, rendering it on top
+    if (showSmartAdd) {
+         SmartAddScreen(
+             onClose = { showSmartAdd = false },
+             onTransactionAdded = { content, amountVal ->
+                  // Populate fields
+                  note = content
+                  amount = amountVal.toString()
+                  showSmartAdd = false
+             },
+             shouldAutoSave = false // Integration Mode: Don't save, just return data
+         )
+         return // Early return to show only Smart Add
+    }
+
     Scaffold(
         topBar = {
             // App Standard Header (Green)
@@ -231,7 +161,25 @@ fun AddExpenseScreen(
                         fontSize = 18.sp,
                         color = TextPrimary
                     )
-                    Icon(Icons.Default.CameraAlt, contentDescription = "Scan", tint = Color.Transparent) // Hidden or Removed
+                    // Smart Add Button
+                     Button(
+                         onClick = { showSmartAdd = true },
+                         colors = ButtonDefaults.buttonColors(
+                             containerColor = Lavender,
+                             contentColor = Color.White
+                         ),
+                         shape = RoundedCornerShape(12.dp),
+                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                         modifier = Modifier.height(36.dp)
+                     ) {
+                         Icon(
+                             painter = painterResource(id = R.drawable.ic_sparkle),
+                             contentDescription = "Smart Add",
+                             modifier = Modifier.size(16.dp)
+                         )
+                         Spacer(modifier = Modifier.width(8.dp))
+                         Text("Smart Add", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                     }
                 }
             }
         },
@@ -277,7 +225,6 @@ fun AddExpenseScreen(
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
         ) {
-            // Tab selector removed as requested (Manual only)
             Spacer(modifier = Modifier.height(16.dp))
             
             Spacer(modifier = Modifier.height(16.dp))
@@ -301,8 +248,6 @@ fun AddExpenseScreen(
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
-                    // Wallet Selector moved to bottom
-                    
                     Spacer(modifier = Modifier.height(20.dp))
                     
                     // Amount
@@ -315,12 +260,10 @@ fun AddExpenseScreen(
                     // Amount Logic
                     fun formatAmount(value: String): String {
                         if (value.isEmpty()) return ""
-                        // Remove existing non-digits to clean
                         val cleanString = value.filter { it.isDigit() }
-                        // Parse and format
                         return cleanString.toLongOrNull()?.let {
                             java.text.NumberFormat.getNumberInstance(Locale.GERMANY).format(it)
-                        } ?: cleanString // Fallback or empty
+                        } ?: cleanString 
                     }
                     
                     OutlinedTextField(
@@ -456,7 +399,6 @@ fun AddExpenseScreen(
                         }
                         
                         // AI Classify Button (Visible if AI Enabled)
-                        // AI Classify Button (Visible if AI Enabled)
                         if (isAIEnabled) {
                             IconButton(
                                 onClick = {
@@ -489,10 +431,9 @@ fun AddExpenseScreen(
                     val priorityItems = priorityIds.mapNotNull { id -> categories.find { it.id == id } }
                     
                     // State to hold the override category for Slot 1
-                    // Logic: If selected category is not displayed in slots 2-3, show it at slot 1
                     var overrideSlot1Category by remember { mutableStateOf<CategoryItem?>(null) }
 
-                    // Initial sync: If we opened in Edit Mode with a category that won't be visible in slots 2-3
+                    // Initial sync
                     LaunchedEffect(initialEditData) {
                          if (initialEditData != null && selectedCategory != null) {
                              val p2 = priorityItems.getOrNull(1)
@@ -504,7 +445,7 @@ fun AddExpenseScreen(
                          }
                     }
                     
-                    // Sync when selectedCategory changes - show at slot 1 if not visible in slots 2-3
+                    // Sync when selectedCategory changes
                     LaunchedEffect(selectedCategory) {
                         if (selectedCategory != null) {
                             val p2 = priorityItems.getOrNull(1)
@@ -515,15 +456,12 @@ fun AddExpenseScreen(
                             if (!visibleIds.contains(selectedCategory!!.id)) {
                                 overrideSlot1Category = selectedCategory
                             }
-                            // If selected IS visible in slots 2-3, no need to override slot 1
-                            // Keep existing override (don't clear it)
                         }
                     }
 
                     val displayItems = remember(selectedCategory, isExpense, overrideSlot1Category) {
                         val items = ArrayList<CategoryItem>()
                         
-                        // Parse priorities safely
                         val p1 = priorityItems.getOrNull(0)
                         val p2 = priorityItems.getOrNull(1)
                         val p3 = priorityItems.getOrNull(2)
@@ -535,10 +473,10 @@ fun AddExpenseScreen(
                             if (p1 != null) items.add(p1)
                         }
                         
-                        // Slot 2: Always Priority 2 (if exists) AND if different from Slot 1 (for robustness)
+                        // Slot 2
                         if (p2 != null && p2.id != items.firstOrNull()?.id) items.add(p2)
                         
-                        // Slot 3: Always Priority 3 (if exists) AND if diff
+                        // Slot 3
                         if (p3 != null && p3.id != items.firstOrNull()?.id && p3.id != items.getOrNull(1)?.id) items.add(p3)
                         
                         // Slot 4: Always "Other"
@@ -611,233 +549,14 @@ fun AddExpenseScreen(
                         Icon(
                             Icons.Default.CalendarToday,
                             contentDescription = "Pick date",
-                            tint = themeColor, // Keep Icon colored? User said "màu của ngày để màu đen", "đổi màu của lịch hiển thị".
+                            tint = themeColor, 
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    
-
                 }
             }
             
             Spacer(modifier = Modifier.height(100.dp))
-        }
-    }
-}
-
-@Composable
-fun TypeToggle(isExpense: Boolean, onTypeChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFF5F5F5))
-            .padding(4.dp)
-    ) {
-        // Expense Tab
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (isExpense) Expense else Color.Transparent)
-                .clickable { onTypeChange(true) }
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Expense",
-                    color = if (isExpense) Color.White else TextSecondary,
-                    fontWeight = if (isExpense) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 14.sp
-                )
-            }
-        }
-        
-        // Income Tab
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (!isExpense) Income else Color.Transparent)
-                .clickable { onTypeChange(false) }
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Income",
-                    color = if (!isExpense) Color.White else TextSecondary,
-                    fontWeight = if (!isExpense) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 14.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun CategoryItemView(
-    category: CategoryItem,
-    isSelected: Boolean,
-    themeColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .aspectRatio(1f) // Square shape
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) themeColor else Color(0xFFEEEEEE),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .background(if (isSelected) themeColor.copy(alpha = 0.1f) else Color.White)
-            .clickable { onClick() }
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        // No bubble background, just Icon
-        Icon(
-            painter = painterResource(id = category.iconResId),
-            contentDescription = category.name,
-            tint = category.color,
-            modifier = Modifier.size(32.dp) // Larger icon since bubble is gone
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        Text(
-            category.name,
-            fontSize = 11.sp,
-            color = TextPrimary,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            minLines = 2,
-            maxLines = 3, // Allow more lines for full text
-            lineHeight = 13.sp,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-    }
-}
-
-fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("'Today, 'dd/MM/yyyy", Locale.US)
-    val today = Calendar.getInstance()
-    val date = Calendar.getInstance().apply { timeInMillis = timestamp }
-    
-    return if (today.get(Calendar.DAY_OF_YEAR) == date.get(Calendar.DAY_OF_YEAR) &&
-               today.get(Calendar.YEAR) == date.get(Calendar.YEAR)) {
-        sdf.format(Date(timestamp))
-    } else {
-        SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date(timestamp))
-    }
-}
-
-fun showDatePicker(context: Context, currentDate: Long, isExpense: Boolean = true, onDateSelected: (Long) -> Unit) {
-    val calendar = Calendar.getInstance().apply { timeInMillis = currentDate }
-    val themeResId = if (isExpense) R.style.ThemeOverlay_App_DatePicker_Expense else R.style.ThemeOverlay_App_DatePicker_Income
-    
-    DatePickerDialog(
-        context,
-        themeResId,
-        { _, year, month, dayOfMonth ->
-            val newCalendar = Calendar.getInstance().apply {
-                set(year, month, dayOfMonth)
-            }
-            onDateSelected(newCalendar.timeInMillis)
-        },
-        calendar.get(Calendar.YEAR),
-        calendar.get(Calendar.MONTH),
-        calendar.get(Calendar.DAY_OF_MONTH)
-    ).show()
-}
-
-// Keep old constant name for compatibility
-val defaultCategories = expenseCategories
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WalletSelectorMenu(
-    selectedWallet: WalletType,
-    onWalletSelected: (WalletType) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val iconRes = if (selectedWallet == WalletType.DIGITAL) R.drawable.ic_digital else R.drawable.ic_cash
-    val label = if (selectedWallet == WalletType.DIGITAL) "Digital Wallet" else "Cash Wallet"
-    val color = if (selectedWallet == WalletType.DIGITAL) Color(0xFF4CAF50) else Color(0xFFFFB300)
-
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor() // Ensures menu attaches here
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { expanded = true }
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Wallet", color = TextSecondary, fontSize = 13.sp)
-            Spacer(modifier = Modifier.weight(1f))
-            
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-        }
-
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.background(Color.White)
-        ) {
-            DropdownMenuItem(
-                text = { Text("Cash Wallet") },
-                onClick = { 
-                    onWalletSelected(WalletType.CASH)
-                    expanded = false
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_cash),
-                        contentDescription = null,
-                        tint = Color(0xFFFFB300),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Digital Wallet") },
-                onClick = { 
-                    onWalletSelected(WalletType.DIGITAL)
-                    expanded = false
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_digital),
-                        contentDescription = null,
-                        tint = Color(0xFF4CAF50),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            )
         }
     }
 }

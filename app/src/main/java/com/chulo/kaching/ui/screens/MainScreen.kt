@@ -1,18 +1,28 @@
 package com.chulo.kaching.ui.screens
 
 import android.content.Intent
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -22,26 +32,23 @@ import androidx.navigation.compose.rememberNavController
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.compose_demo.*
-import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.Transaction
 import com.chulo.kaching.data.WalletType
 import com.chulo.kaching.ui.AddExpenseActivity
 import com.chulo.kaching.ui.DashboardViewModel
 import com.chulo.kaching.ui.DashboardViewModelFactory
-import com.chulo.kaching.ui.VoiceInputActivity
 import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * Main Screen - Entry point with bottom navigation.
- * Uses original drawable icons to match legacy design.
+ * Main Screen - Entry point with custom bottom navigation.
  */
-
-data class NavItem(
+data class BottomNavItem(
     val route: String,
     val label: String,
     val iconRes: Int,
-    val isSpecial: Boolean = false
+    val isCenter: Boolean = false,
+    val imageVector: androidx.compose.ui.graphics.vector.ImageVector? = null
 )
 
 @Composable
@@ -50,84 +57,40 @@ fun MainScreen() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val context = LocalContext.current
-    
-    // Define nav items matching the old menu
+
     val navItems = listOf(
-        NavItem("dashboard", "Home", R.drawable.ic_home),
-        NavItem("smart_add", "Smart Add", R.drawable.ic_sparkle, isSpecial = true),
-        NavItem("analytics", "Analytics", R.drawable.ic_analytics),
-        NavItem("settings", "Settings", R.drawable.ic_settings)
+        BottomNavItem("dashboard", "Home", R.drawable.ic_home),
+        BottomNavItem("transactions", "Transactions", R.drawable.ic_calendar_month),
+        BottomNavItem("smart_add", "Add transaction", 0, isCenter = true, imageVector = Icons.Default.Add),
+        BottomNavItem("analytics", "Analytics", 0, imageVector = Icons.Default.PieChart),
+        BottomNavItem("settings", "Settings", R.drawable.ic_settings)
     )
 
-    val showBottomBar = currentRoute != "smart_add"
+    // Hide bottom bar on specific screens
+    val showBottomBar = currentRoute != "smart_add" 
 
     Scaffold(
+        containerColor = Color(0xFFFAFAFA),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(
-                    containerColor = Color.White,
-                    tonalElevation = 4.dp
-                ) {
-                    navItems.forEach { item ->
-                        val selected = currentRoute == item.route
-                        
-                        // Colors for better contrast
-                        val unselectedColor = Color(0xFF9E9E9E) // Darker gray
-                        val selectedColor = CoralPink // Primary pink
-                        
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                CurvedBottomNavigation(
+                    items = navItems,
+                    currentRoute = currentRoute,
+                    onItemClick = { item ->
+                        if (item.isCenter) {
+                            context.startActivity(Intent(context, AddExpenseActivity::class.java))
+                        } else {
+                            // Standard navigation for other items
+                             navController.navigate(item.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
                                 }
-                            },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(id = item.iconRes),
-                                    contentDescription = item.label,
-                                    tint = when {
-                                        item.isSpecial -> Lavender // Purple for Smart Add
-                                        selected -> selectedColor
-                                        else -> unselectedColor
-                                    }
-                                )
-                            },
-                            label = { 
-                                Text(
-                                    item.label,
-                                    fontWeight = if (selected && !item.isSpecial) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = when {
-                                        item.isSpecial -> Lavender
-                                        selected -> selectedColor
-                                        else -> unselectedColor
-                                    }
-                                ) 
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = selectedColor,
-                                unselectedIconColor = unselectedColor,
-                                selectedTextColor = selectedColor,
-                                unselectedTextColor = unselectedColor,
-                                indicatorColor = CoralPinkLight.copy(alpha = 0.3f)
-                            )
-                        )
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
                     }
-                }
-            }
-        },
-        floatingActionButton = {
-            if (currentRoute == "dashboard") {
-                FloatingActionButton(
-                    onClick = { context.startActivity(Intent(context, AddExpenseActivity::class.java)) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add")
-                }
+                )
             }
         }
     ) { innerPadding ->
@@ -140,50 +103,284 @@ fun MainScreen() {
                 DashboardScreenWithViewModel(
                     onNavigateToWallet = { type ->
                         navController.navigate("wallet_details/${type.name}")
+                    },
+                    onNavigateToAllTransactions = {
+                        navController.navigate("transactions") {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }
+            
+            composable("transactions") {
+                AllTransactionsScreenWrapper(
+                    onBack = { navController.navigate("dashboard") },
+                    onTransactionClick = { transaction ->
+                        val intent = Intent(context, AddExpenseActivity::class.java).apply {
+                            putExtra(AddExpenseActivity.EXTRA_TRANSACTION_ID, transaction.id.toInt())
+                            putExtra(AddExpenseActivity.EXTRA_AMOUNT, transaction.rawAmount)
+                            putExtra(AddExpenseActivity.EXTRA_NOTE, transaction.content)
+                            putExtra(AddExpenseActivity.EXTRA_CATEGORY, transaction.category)
+                            putExtra(AddExpenseActivity.EXTRA_TIMESTAMP, transaction.timestamp)
+                            putExtra(AddExpenseActivity.EXTRA_IS_EXPENSE, transaction.isExpense)
+                            putExtra(AddExpenseActivity.EXTRA_WALLET_TYPE, transaction.walletType.name)
+                        }
+                        context.startActivity(intent)
+                    },
+                    showBackButton = false
+                )
+            }
+
+            composable("analytics") {
+                AnalyticsScreen()
+            }
+
+            composable("settings") {
+                SettingsScreen()
+            }
+            
             composable(
                 route = "wallet_details/{type}",
                 arguments = listOf(androidx.navigation.navArgument("type") { type = androidx.navigation.NavType.StringType })
             ) { backStackEntry ->
                 val typeStr = backStackEntry.arguments?.getString("type") ?: "CASH"
                 val type = try { WalletType.valueOf(typeStr) } catch(e: Exception) { WalletType.CASH }
-                // Hide bottom bar for this screen if desired, or keep it. user didn't specify.
-                // Assuming full screen.
                 WalletDetailsScreen(
                     walletType = type,
                     onBack = { navController.popBackStack() },
-                    onEditBalance = {} // Handled internally by Dialog
+                    onEditBalance = {} 
                 )
             }
+            
+            // Keeping smart_add just in case existing logic jumps here, though navigation button doesn't use it
             composable("smart_add") {
                 SmartAddScreen(
                     onClose = { navController.popBackStack() },
                     onTransactionAdded = { content, amount ->
-                        // Show toast and return to dashboard
-                        android.widget.Toast.makeText(context, "Added: $content - $amount", android.widget.Toast.LENGTH_SHORT).show()
-                        navController.popBackStack()
+                         android.widget.Toast.makeText(context, "Added: $content - $amount", android.widget.Toast.LENGTH_SHORT).show()
+                         navController.popBackStack()
                     }
                 )
-            }
-            composable("analytics") {
-                AnalyticsScreen()
-            }
-            composable("settings") {
-                SettingsScreen()
             }
         }
     }
 }
 
-/**
- * Dashboard wrapper that connects ViewModel to the existing DashboardScreen.
- */
+@Composable
+fun CurvedBottomNavigation(
+    items: List<BottomNavItem>,
+    currentRoute: String?,
+    onItemClick: (BottomNavItem) -> Unit
+) {
+    val density = LocalDensity.current
+    val barHeight = 80.dp 
+    val fabSize = 56.dp
+    val fabOffset = 30.dp 
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(barHeight + fabOffset)
+    ) {
+        // Background
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(barHeight)
+                .shadow(elevation = 16.dp, shape = CustomBottomShape(density, fabSize.value * density.density))
+                .background(Color.White, shape = CustomBottomShape(density, fabSize.value * density.density))
+        )
+
+        // Items
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(barHeight)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                if (item.isCenter) {
+                     Spacer(modifier = Modifier.weight(1.5f))
+                } else {
+                    val isSelected = currentRoute == item.route
+                    val color = if (isSelected) CoralPink else Color.Gray
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onItemClick(item) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (item.imageVector != null) {
+                            Icon(
+                                imageVector = item.imageVector,
+                                contentDescription = item.label,
+                                tint = color,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = item.iconRes),
+                                contentDescription = item.label,
+                                tint = color,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = item.label,
+                            color = color,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        
+        // Floating Center Button
+        val centerItem = items.find { it.isCenter }
+        if (centerItem != null) {
+             FloatingActionButton(
+                onClick = { onItemClick(centerItem) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = 10.dp)
+                    .size(64.dp),
+                containerColor = CoralPink,
+                contentColor = Color.White,
+                shape = CircleShape,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp)
+            ) {
+                 if (centerItem.imageVector != null) {
+                     Icon(
+                         imageVector = centerItem.imageVector,
+                         contentDescription = centerItem.label,
+                         modifier = Modifier.size(32.dp)
+                     )
+                 } else {
+                     Icon(
+                         painter = painterResource(id = centerItem.iconRes),
+                         contentDescription = centerItem.label,
+                         modifier = Modifier.size(32.dp)
+                     )
+                 }
+            }
+        }
+        
+        // Center Text Overlay
+        if (centerItem != null) {
+             Text(
+                 text = centerItem.label,
+                 color = CoralPink,
+                 fontSize = 11.sp,
+                 fontWeight = FontWeight.Bold,
+                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+             )
+        }
+    }
+}
+
+class CustomBottomShape(val density: Density, val holeSizePx: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: Density
+    ): androidx.compose.ui.graphics.Outline {
+        return androidx.compose.ui.graphics.Outline.Generic(path = Path().apply {
+            val width = size.width
+            val height = size.height
+            
+            moveTo(0f, 0f)
+            
+            val centerX = width / 2f
+            val curveWidth = holeSizePx * 2.2f
+            val curveStart = centerX - (curveWidth / 2)
+            val curveEnd = centerX + (curveWidth / 2)
+            
+            val controlPoint1X = centerX - (curveWidth / 4)
+            val controlPoint2X = centerX + (curveWidth / 4)
+            
+            lineTo(curveStart, 0f)
+            cubicTo(
+                controlPoint1X, -40f,
+                controlPoint2X, -40f,
+                curveEnd, 0f
+            )
+            
+            lineTo(width, 0f)
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        })
+    }
+}
+
+@Composable
+fun AllTransactionsScreenWrapper(
+    onBack: () -> Unit,
+    onTransactionClick: (DashboardTransaction) -> Unit,
+    showBackButton: Boolean = true
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as KachingApplication
+    val viewModel: DashboardViewModel = viewModel(
+        factory = DashboardViewModelFactory(app.repository)
+    )
+    
+    val allTransactions by viewModel.allTransactions.collectAsState()
+    
+    val expenses = allTransactions.filter { it.isExpense }.map { it.toDisplayModel() }
+    val incomes = allTransactions.filter { !it.isExpense }.map { it.toDisplayModel() }
+    
+    val totalEarnings = incomes.sumOf { it.amount } - expenses.sumOf { it.amount }
+
+    AllTransactionsScreen(
+        expenses = expenses,
+        incomes = incomes,
+        totalEarnings = totalEarnings,
+        onBack = onBack,
+        showBackButton = showBackButton,
+        onTransactionClick = { displayTx ->
+            val dashTx = DashboardTransaction(
+                id = displayTx.id.toInt(),
+                title = displayTx.name,
+                amount = displayTx.amount.toString(),
+                rawAmount = displayTx.amount,
+                date = "",
+                emoji = "",
+                color = Color.Black,
+                isExpense = displayTx.isExpense,
+                content = displayTx.name,
+                category = displayTx.category,
+                timestamp = displayTx.timestamp,
+                walletType = displayTx.walletType
+            )
+            onTransactionClick(dashTx)
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreenWithViewModel(
-    onNavigateToWallet: (WalletType) -> Unit
+    onNavigateToWallet: (WalletType) -> Unit,
+    onNavigateToAllTransactions: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
@@ -199,27 +396,17 @@ fun DashboardScreenWithViewModel(
     val income by viewModel.monthlyIncome.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
     
-    // Income is now real, correct income.
-    // However, if "balance" is meant to be total checking account balance, it's fine.
-    // If "income" + "expense" logic was used to estimate something else, we replace it.
-    // The previous code had `val income = balance + spending`. This was a rough guess or placeholder.
-    // Now we use the real income.
-    
     val uiTransactions = recentTransactions.map { it.toDashboardTransaction() }
 
-    // State for ManageWalletsBottomSheet
     var showWalletsSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Reuse existing DashboardScreen from compose_demo
     DashboardScreen(
         balance = balance,
         income = income,
         expense = spending,
         transactions = uiTransactions,
-        onSeeAllClick = { 
-            context.startActivity(Intent(context, AllTransactionsActivity::class.java))
-        },
+        onSeeAllClick = onNavigateToAllTransactions,
         onTransactionClick = { transaction ->
             val intent = Intent(context, AddExpenseActivity::class.java).apply {
                 putExtra(AddExpenseActivity.EXTRA_TRANSACTION_ID, transaction.id)
@@ -233,11 +420,10 @@ fun DashboardScreenWithViewModel(
             context.startActivity(intent)
         },
         onBalanceCardClick = { showWalletsSheet = true },
-        onIncomeCardClick = { /* Do nothing or navigate to analytics */ },
-        onExpenseCardClick = { /* Do nothing or navigate to analytics */ }
+        onIncomeCardClick = { },
+        onExpenseCardClick = { }
     )
     
-    // ManageWalletsBottomSheet
     if (showWalletsSheet) {
         ManageWalletsBottomSheet(
             digitalWalletBalance = digitalBalance,
@@ -253,7 +439,6 @@ fun DashboardScreenWithViewModel(
                 onNavigateToWallet(WalletType.CASH)
             },
             onDigitalWalletEdit = {
-                // Same behavior as click for now, goes to details where edit is possible
                 showWalletsSheet = false
                 onNavigateToWallet(WalletType.DIGITAL)
             },
@@ -265,13 +450,11 @@ fun DashboardScreenWithViewModel(
     }
 }
 
-// Extension to map Transaction to DashboardTransaction (from compose_demo)
 fun Transaction.toDashboardTransaction(): DashboardTransaction {
     val formatter = java.text.DecimalFormat("#,###")
     val amountStr = "${formatter.format(this.amount)}đ"
     val dateStr = SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.getDefault()).format(Date(this.timestamp))
     
-    // Find category from global adapter list by name to get correct icon/color
     val matchedCategory = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
         it.name.equals(this.category, ignoreCase = true) 
     }
@@ -287,7 +470,6 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
     }
     
     val emoji = matchedCategory?.emoji ?: "📝"
-    // iconResId removed
     
     return DashboardTransaction(
         id = this.id,
@@ -300,6 +482,18 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         isExpense = this.isExpense,
         content = this.content,
         category = this.category,
+        timestamp = this.timestamp,
+        walletType = this.walletType
+    )
+}
+
+fun Transaction.toDisplayModel(): TransactionDisplay {
+    return TransactionDisplay(
+        id = this.id,
+        name = this.content,
+        category = this.category,
+        amount = this.amount,
+        isExpense = this.isExpense,
         timestamp = this.timestamp,
         walletType = this.walletType
     )

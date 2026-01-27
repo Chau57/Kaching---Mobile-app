@@ -1,0 +1,87 @@
+package com.chulo.kaching.compose_demo
+
+import androidx.compose.ui.graphics.Color
+import com.chulo.kaching.R
+import com.chulo.kaching.data.WalletType
+
+/**
+ * Data class representing a category item in UI.
+ */
+data class CategoryItem(
+    val id: String,
+    val name: String,
+    val iconResId: Int,
+    val color: Color = Color.LightGray
+)
+
+// ========== EXPENSE CATEGORIES ==========
+// Group 1: Daily
+val dailyExpenseCategories = listOf(
+    CategoryItem("supermarket", "Supermarket", R.drawable.ic_cat_supermarket, Color(0xFFFF7043)),
+    CategoryItem("dining", "Dining", R.drawable.ic_cat_dining, Color(0xFF4CAF50)),
+    CategoryItem("transport", "Transport", R.drawable.ic_cat_car, Color(0xFF42A5F5)),
+)
+
+// Group 2: Incidental
+val incidentalCategories = listOf(
+    CategoryItem("education", "Education", R.drawable.ic_cat_graduation, Color(0xFF5C6BC0)),
+    CategoryItem("shopping", "Shopping", R.drawable.ic_cat_bag, Color(0xFFEC407A)),
+    CategoryItem("entertainment", "Entertainment", R.drawable.ic_cat_movie, Color(0xFFAB47BC)),
+    CategoryItem("beauty", "Beauty", R.drawable.ic_cat_beautify, Color(0xFFF48FB1)),
+    CategoryItem("health", "Health", R.drawable.ic_cat_heart, Color(0xFFEF5350)),
+    CategoryItem("charity", "Charity", R.drawable.ic_cat_charity, Color(0xFF26A69A)),
+)
+
+// Group 3: Fixed
+val fixedCategories = listOf(
+    CategoryItem("bills", "Bills", R.drawable.ic_cat_receipt, Color(0xFF78909C)),
+    CategoryItem("housing", "Housing", R.drawable.ic_cat_house, Color(0xFF8D6E63)),
+    CategoryItem("family", "Family", R.drawable.ic_cat_people, Color(0xFFFF8A65)),
+)
+
+// Group 4: Investment
+val investmentCategories = listOf(
+    CategoryItem("invest", "Invest", R.drawable.ic_cat_invest, Color(0xFF66BB6A)),
+    CategoryItem("study", "Study", R.drawable.ic_cat_book, Color(0xFF29B6F6)),
+)
+
+// All expense categories
+val expenseCategories = dailyExpenseCategories + incidentalCategories + fixedCategories + 
+    listOf(
+        CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
+        CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE))
+    )
+
+// Keep old constant name for compatibility
+val defaultCategories = expenseCategories
+
+// ========== INCOME CATEGORIES ==========
+val incomeCategories = listOf(
+    CategoryItem("debt_collect", "Debt", R.drawable.ic_cat_debt, Color(0xFFF48FB1)),
+    CategoryItem("business", "Business", R.drawable.ic_cat_chart, Color(0xFF4CAF50)),
+    CategoryItem("profit", "Profit", R.drawable.ic_cat_profit, Color(0xFF66BB6A)),
+    CategoryItem("bonus", "Bonus", R.drawable.ic_cat_bonus, Color(0xFFFFD54F)),
+    CategoryItem("subsidy", "Subsidy", R.drawable.ic_cat_subsidy, Color(0xFF4DB6AC)),
+    CategoryItem("salary", "Salary", R.drawable.ic_cat_salary, Color(0xFF9575CD)),
+    CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
+    CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE)),
+)
+
+data class EditTransactionData(
+    val id: Long = 0,
+    val amount: Long = 0,
+    val note: String = "",
+    val categoryId: String = "food",
+    val isExpense: Boolean = true,
+    val timestamp: Long = System.currentTimeMillis(),
+    val walletType: WalletType = WalletType.CASH
+)
+
+data class AIClassificationResult(
+    val category: String = "",
+    val categoryId: String = "",
+    val categoryName: String = "",
+    val confidence: Float = 0f,
+    val source: String = "",
+    val isConfident: Boolean = false
+)
