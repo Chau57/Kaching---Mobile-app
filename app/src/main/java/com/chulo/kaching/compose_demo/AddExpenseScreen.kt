@@ -63,7 +63,8 @@ fun AddExpenseScreen(
     isAIEnabled: Boolean = true,
     initialEditData: EditTransactionData? = null,
     externalSelectedCategory: CategoryItem? = null,
-    classificationResult: AIClassificationResult? = null
+    classificationResult: AIClassificationResult? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
     var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
@@ -72,6 +73,26 @@ fun AddExpenseScreen(
     
     // Smart Add Overlay State
     var showSmartAdd by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete Transaction?") },
+            text = { Text("Are you sure you want to delete this transaction? This action cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete?.invoke()
+                    }
+                ) { Text("Delete", color = Color.Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     // Notify parent when note changes
     LaunchedEffect(note) {
@@ -161,25 +182,28 @@ fun AddExpenseScreen(
                         fontSize = 18.sp,
                         color = TextPrimary
                     )
-                    // Smart Add Button
-                     Button(
-                         onClick = { showSmartAdd = true },
-                         colors = ButtonDefaults.buttonColors(
-                             containerColor = Lavender,
-                             contentColor = Color.White
-                         ),
-                         shape = RoundedCornerShape(12.dp),
-                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                         modifier = Modifier.height(36.dp)
-                     ) {
-                         Icon(
-                             painter = painterResource(id = R.drawable.ic_sparkle),
-                             contentDescription = "Smart Add",
-                             modifier = Modifier.size(16.dp)
-                         )
-                         Spacer(modifier = Modifier.width(8.dp))
-                         Text("Smart Add", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                     }
+                    
+                    if (isEditMode) {
+                        IconButton(onClick = { showDeleteConfirmation = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = Color.Red
+                            )
+                        }
+                    }
+                    
+                    // Smart Add Button (Only in Add Mode)
+                    if (!isEditMode) {
+                        IconButton(onClick = { showSmartAdd = true }) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_sparkle),
+                                contentDescription = "Smart Add",
+                                tint = Lavender,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
             }
         },

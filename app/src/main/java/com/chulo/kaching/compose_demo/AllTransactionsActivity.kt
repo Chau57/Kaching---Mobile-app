@@ -5,7 +5,10 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
 import com.chulo.kaching.KachingApplication
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * Activity to display All Transactions screen.
@@ -84,6 +87,20 @@ class AllTransactionsActivity : AppCompatActivity() {
                             putExtra(com.chulo.kaching.ui.AddExpenseActivity.EXTRA_IS_EXPENSE, transaction.isExpense)
                         }
                         startActivity(intent)
+                    },
+                    onTransactionDelete = { transaction ->
+                        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            try {
+                                repository.deleteById(transaction.id)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                     Toast.makeText(this@AllTransactionsActivity, "Deleted: ${transaction.name}", Toast.LENGTH_SHORT).show()
+                                }
+                            } catch (e: Exception) {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                     Toast.makeText(this@AllTransactionsActivity, "Error deleting: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
                     }
                 )
             }

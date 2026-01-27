@@ -109,6 +109,17 @@ class AddExpenseActivity : AppCompatActivity() {
                     onRequestClassifyNow = { text ->
                         lifecycleScope.launch { triggerAutoClassify(text, allowGemini = true) }
                     },
+                    onDelete = {
+                        if (editingTransactionId != -1) {
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                (application as KachingApplication).repository.deleteById(editingTransactionId)
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(this@AddExpenseActivity, "Deleted transaction", Toast.LENGTH_SHORT).show()
+                                    finish()
+                                }
+                            }
+                        }
+                    },
                     isAIEnabled = categoryClassifier.isGeminiConfigured() || categoryClassifier.isTFLiteModelReady(),
                     initialEditData = editData,
                     externalSelectedCategory = externalCategory,
