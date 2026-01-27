@@ -4,11 +4,8 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
-import androidx.lifecycle.lifecycleScope
 import com.chulo.kaching.KachingApplication
-import com.chulo.kaching.R
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /**
  * Activity to display All Transactions screen.
@@ -34,7 +31,7 @@ class AllTransactionsActivity : AppCompatActivity() {
                         .sortedByDescending { it.timestamp }
                         .map { tx ->
                             TransactionDisplay(
-                                id = tx.id.toLong(),
+                                id = tx.id.toInt(),
                                 name = tx.content.ifBlank { tx.category },
                                 category = tx.category,
                                 amount = tx.amount,
@@ -50,7 +47,7 @@ class AllTransactionsActivity : AppCompatActivity() {
                         .sortedByDescending { it.timestamp }
                         .map { tx ->
                             TransactionDisplay(
-                                id = tx.id.toLong(),
+                                id = tx.id.toInt(),
                                 name = tx.content.ifBlank { tx.category },
                                 category = tx.category,
                                 amount = tx.amount,

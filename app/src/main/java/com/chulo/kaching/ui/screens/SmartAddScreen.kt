@@ -73,12 +73,13 @@ enum class SmartAddTab {
 @Composable
 fun SmartAddScreen(
     onClose: () -> Unit,
-    onTransactionAdded: (String, Long) -> Unit
+    onTransactionAdded: (String, Long) -> Unit,
+    shouldAutoSave: Boolean = true
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(SmartAddTab.VOICE) }
     
-    // Gradient background
+    // ... (Gradient Box)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -120,18 +121,21 @@ fun SmartAddScreen(
                 when (selectedTab) {
                     SmartAddTab.VOICE -> VoiceInputContent(
                         onTransactionAdded = onTransactionAdded,
+                        shouldAutoSave = shouldAutoSave,
                         onSwitchToManual = {
                             context.startActivity(Intent(context, AddExpenseActivity::class.java))
                         }
                     )
                     SmartAddTab.SCAN -> ScanReceiptContent(
-                        onTransactionAdded = onTransactionAdded
+                        onTransactionAdded = onTransactionAdded,
+                        shouldAutoSave = shouldAutoSave
                     )
                 }
             }
         }
     }
 }
+
 
 @Composable
 fun SmartAddHeader(
@@ -236,6 +240,7 @@ private fun TabButton(
 @Composable
 fun VoiceInputContent(
     onTransactionAdded: (String, Long) -> Unit,
+    shouldAutoSave: Boolean,
     onSwitchToManual: () -> Unit
 ) {
     val context = LocalContext.current
@@ -304,8 +309,10 @@ fun VoiceInputContent(
                     val transaction = VoiceProcessor.processVoiceInput(transcribedText)
                     if (transaction != null) {
                         scope.launch {
-                            val app = context.applicationContext as KachingApplication
-                            app.repository.insert(transaction)
+                            if (shouldAutoSave) {
+                                val app = context.applicationContext as KachingApplication
+                                app.repository.insert(transaction)
+                            }
                             onTransactionAdded(transaction.content, transaction.amount)
                         }
                     } else {
@@ -487,7 +494,8 @@ fun VoiceBubble(
 // ============== SCAN RECEIPT CONTENT ==============
 @Composable
 fun ScanReceiptContent(
-    onTransactionAdded: (String, Long) -> Unit
+    onTransactionAdded: (String, Long) -> Unit,
+    shouldAutoSave: Boolean
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -583,7 +591,7 @@ fun ScanReceiptContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(32.dp),
-                        contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
@@ -656,7 +664,9 @@ fun ScanReceiptContent(
                                     val app = context.applicationContext as KachingApplication
                                     val transaction = OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
                                     if (transaction != null) {
-                                        app.repository.insert(transaction)
+                                        if (shouldAutoSave) {
+                                            app.repository.insert(transaction)
+                                        }
                                         // Slight delay before closing to show success
                                         onTransactionAdded(transaction.content, transaction.amount)
                                     } else {

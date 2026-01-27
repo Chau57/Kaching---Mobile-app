@@ -1,33 +1,27 @@
 package com.chulo.kaching.compose_demo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.R
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 import com.chulo.kaching.data.WalletType
 
 // Transaction data class for display
 data class TransactionDisplay(
-    val id: Long,
+    val id: Int,
     val name: String,
     val category: String,
     val amount: Long,
@@ -44,7 +38,8 @@ fun AllTransactionsScreen(
     incomes: List<TransactionDisplay>,
     totalEarnings: Long,
     onBack: () -> Unit,
-    onTransactionClick: (TransactionDisplay) -> Unit = {}
+    onTransactionClick: (TransactionDisplay) -> Unit = {},
+    showBackButton: Boolean = true
 ) {
     var isExpensesExpanded by remember { mutableStateOf(false) }
     var isIncomeExpanded by remember { mutableStateOf(false) }
@@ -68,12 +63,14 @@ fun AllTransactionsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = "Back",
-                            tint = TextPrimary
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = TextPrimary
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -130,7 +127,6 @@ fun AllTransactionsScreen(
             }
 
             // Expense Items (show first 3)
-            // Expense Items
             val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
             items(displayedExpenses) { transaction ->
                 val dashTrans = mapToDashboardTransaction(transaction)
@@ -164,7 +160,6 @@ fun AllTransactionsScreen(
             }
 
             // Income Items (show first 3)
-            // Income Items
             val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
             items(displayedIncomes) { transaction ->
                 val dashTrans = mapToDashboardTransaction(transaction)
@@ -192,7 +187,7 @@ private fun mapToDashboardTransaction(tx: TransactionDisplay): DashboardTransact
     val catInfo = getCategoryById(tx.category)
     
     return DashboardTransaction(
-        id = tx.id.toInt(),
+        id = tx.id,
         title = tx.name,
         amount = amountStr,
         rawAmount = tx.amount,
@@ -221,14 +216,14 @@ private fun formatTransactionDate(timestamp: Long): String {
 @Composable
 fun AllTransactionsScreenPreview() {
     val sampleExpenses = listOf(
-        TransactionDisplay(1L, "Grocery Shopping", "shopping", 30049L, true, System.currentTimeMillis(), R.drawable.ic_cat_bag),
-        TransactionDisplay(2L, "Pay to Employees", "salary", 1240000L, true, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_salary),
-        TransactionDisplay(3L, "Health Expenditures", "health", 28000L, true, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_heart)
+        TransactionDisplay(1, "Grocery Shopping", "shopping", 30049L, true, System.currentTimeMillis(), R.drawable.ic_cat_bag),
+        TransactionDisplay(2, "Pay to Employees", "salary", 1240000L, true, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_salary),
+        TransactionDisplay(3, "Health Expenditures", "health", 28000L, true, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_heart)
     )
     val sampleIncomes = listOf(
-        TransactionDisplay(4L, "Rental Income", "housing", 650000L, false, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_house),
-        TransactionDisplay(5L, "Business Income", "business", 430000L, false, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_chart),
-        TransactionDisplay(6L, "Payment from Eric", "general", 128000L, false, System.currentTimeMillis() - 259200000, R.drawable.ic_cat_grid)
+        TransactionDisplay(4, "Rental Income", "housing", 650000L, false, System.currentTimeMillis() - 86400000, R.drawable.ic_cat_house),
+        TransactionDisplay(5, "Business Income", "business", 430000L, false, System.currentTimeMillis() - 172800000, R.drawable.ic_cat_chart),
+        TransactionDisplay(6, "Payment from Eric", "general", 128000L, false, System.currentTimeMillis() - 259200000, R.drawable.ic_cat_grid)
     )
 
     AllTransactionsScreen(
