@@ -93,11 +93,11 @@ class AllTransactionsActivity : AppCompatActivity() {
                             try {
                                 repository.deleteById(transaction.id)
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                     Toast.makeText(this@AllTransactionsActivity, "Deleted: ${transaction.name}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@AllTransactionsActivity, "Transaction deleted", Toast.LENGTH_SHORT).show()
                                 }
                             } catch (e: Exception) {
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                     Toast.makeText(this@AllTransactionsActivity, "Error deleting: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@AllTransactionsActivity, "Error deleting transaction", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
