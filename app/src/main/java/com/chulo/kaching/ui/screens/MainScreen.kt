@@ -29,6 +29,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.compose_demo.*
@@ -372,6 +374,16 @@ fun AllTransactionsScreenWrapper(
                 walletType = displayTx.walletType
             )
             onTransactionClick(dashTx)
+        },
+        onTransactionDelete = { displayTx ->
+             // Launch delete in a scope tied to this Composable's lifecycle (or the ViewModel's if possible)
+             // Using Main scope for simplicity here as we have context
+             (context as? androidx.activity.ComponentActivity)?.lifecycleScope?.launch(kotlinx.coroutines.Dispatchers.IO) {
+                 app.repository.deleteById(displayTx.id)
+                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                     android.widget.Toast.makeText(context, "Transaction deleted", android.widget.Toast.LENGTH_SHORT).show()
+                 }
+             }
         }
     )
 }

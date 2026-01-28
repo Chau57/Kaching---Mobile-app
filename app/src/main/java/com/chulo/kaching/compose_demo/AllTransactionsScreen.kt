@@ -12,7 +12,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateList
+// import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,8 +52,41 @@ fun AllTransactionsScreen(
     val ExpandedHeight = 500.dp
     val CollapsedHeight = 200.dp
     
-    // Optimistic removal state
-    val dismissedIds = remember { mutableStateListOf<Int>() }
+    // Delete Confirmation State
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var transactionToDelete by remember { mutableStateOf<TransactionDisplay?>(null) }
+    
+    if (showDeleteDialog && transactionToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { 
+                showDeleteDialog = false 
+                transactionToDelete = null
+            },
+            title = { Text("Delete Transaction?") },
+            text = { Text("Are you sure you want to delete '${transactionToDelete?.name}'? This action cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = { 
+                        transactionToDelete?.let { onTransactionDelete(it) }
+                        showDeleteDialog = false
+                        transactionToDelete = null
+                    }
+                ) {
+                    Text("Delete", color = Color.Red)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { 
+                        showDeleteDialog = false
+                        transactionToDelete = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     val ExpenseRed = Color(0xFFE53935)
     val IncomeGreen = Color(0xFF43A047)
@@ -140,8 +173,7 @@ fun AllTransactionsScreen(
             }
 
             // Expense Items (show first 3)
-            val baseExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
-            val displayedExpenses = baseExpenses.filter { it.id !in dismissedIds }
+            val displayedExpenses = if (isExpensesExpanded) expenses else expenses.take(3)
             
             items(
                 items = displayedExpenses,
@@ -151,9 +183,9 @@ fun AllTransactionsScreen(
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = {
                         if (it == SwipeToDismissBoxValue.EndToStart) {
-                            dismissedIds.add(transaction.id)
-                            onTransactionDelete(transaction)
-                            true
+                            transactionToDelete = transaction
+                            showDeleteDialog = true
+                            false
                         } else {
                             false
                         }
@@ -214,8 +246,7 @@ fun AllTransactionsScreen(
             }
 
             // Income Items (show first 3)
-            val baseIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
-            val displayedIncomes = baseIncomes.filter { it.id !in dismissedIds }
+            val displayedIncomes = if (isIncomeExpanded) incomes else incomes.take(3)
             
             items(
                 items = displayedIncomes,
@@ -225,9 +256,9 @@ fun AllTransactionsScreen(
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = {
                          if (it == SwipeToDismissBoxValue.EndToStart) {
-                            dismissedIds.add(transaction.id)
-                            onTransactionDelete(transaction)
-                            true
+                            transactionToDelete = transaction
+                            showDeleteDialog = true
+                            false
                         } else {
                             false
                         }
