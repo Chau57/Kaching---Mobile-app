@@ -8,11 +8,11 @@ import androidx.room.TypeConverters
 
 /**
  * Room database for Kaching app.
- * Contains Transaction entity and CategoryLabel for ML training.
+ * Contains Transaction entity, CategoryLabel for ML training, and Budget for spending limits.
  */
 @Database(
-    entities = [Transaction::class, CategoryLabel::class],
-    version = 4,
+    entities = [Transaction::class, CategoryLabel::class, Budget::class],
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -20,6 +20,7 @@ abstract class AppDatabase : RoomDatabase() {
     
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryLabelDao(): CategoryLabelDao
+    abstract fun budgetDao(): BudgetDao
 
     companion object {
         @Volatile

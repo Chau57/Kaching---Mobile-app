@@ -24,10 +24,6 @@ class AnalyticsViewModel(private val repository: TransactionRepository) : ViewMo
         repository.getByDateRange(start, end)
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     
-    val monthlySpending: StateFlow<Long> = filteredTransactions.map { transactions ->
-        transactions.filter { it.isExpense }.sumOf { it.amount }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, 0L)
-    
     val categoryTotals: StateFlow<List<CategoryTotal>> = filteredTransactions.map { transactions ->
         transactions
             .filter { it.isExpense }

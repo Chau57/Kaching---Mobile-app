@@ -2,6 +2,7 @@ package com.chulo.kaching
 
 import android.app.Application
 import com.chulo.kaching.data.AppDatabase
+  import com.chulo.kaching.data.BudgetRepository
 import com.chulo.kaching.data.TransactionRepository
 import com.chulo.kaching.logic.CategoryClassifierManager
 import com.chulo.kaching.logic.CategoryLabelCollector
@@ -28,6 +29,9 @@ class KachingApplication : Application() {
     
     val repository: TransactionRepository by lazy { TransactionRepository(database.transactionDao()) }
     
+    /** Budget Repository for managing category budgets */
+    val budgetRepository: BudgetRepository by lazy { BudgetRepository(database.budgetDao()) }
+
     /** Category Label DAO for ML training data */
     val categoryLabelDao by lazy { database.categoryLabelDao() }
 

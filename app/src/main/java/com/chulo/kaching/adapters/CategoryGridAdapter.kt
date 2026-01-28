@@ -70,7 +70,7 @@ class CategoryGridAdapter(
             Category("allowance", "Allowance", "💵", "#F48FB1", com.chulo.kaching.R.drawable.ic_cat_allowance),
             
             // Other
-            Category("general", "General", "📝", "#90A4AE", com.chulo.kaching.R.drawable.ic_cat_grid),
+
             Category("other", "Other", "📝", "#90A4AE", com.chulo.kaching.R.drawable.ic_cat_grid),
             Category("undefined", "Undefined", "❓", "#9E9E9E", com.chulo.kaching.R.drawable.ic_cat_undefined)
         )
