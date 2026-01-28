@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -41,6 +42,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -160,6 +163,9 @@ fun AnalyticsScreen() {
 
     var showDetailCategoryScreen by remember { mutableStateOf<String?>(null) }
 
+    // State for showing BudgetScreen directly from "Set now" button
+    var showBudgetScreenFor by remember { mutableStateOf<String?>(null) }
+
     // Compute current date range for DetailCategoryScreen
     val currentDateRange = remember(selectedPeriod, selectedDay, selectedMonth, selectedYear, weekStartMillis, customStartMillis, customEndMillis) {
         when (selectedPeriod) {
@@ -203,6 +209,66 @@ fun AnalyticsScreen() {
             }
             ReportPeriod.CUSTOM -> customStartMillis to customEndMillis
         }
+    }
+
+    // Show BudgetScreen directly for setting budget
+    if (showBudgetScreenFor != null) {
+        val categoryId = showBudgetScreenFor!!
+        val categoryInfo = getCategoryById(categoryId)
+        val scope = rememberCoroutineScope()
+
+        // Get all transactions and budget for this category
+        val allTransactions by repository.allTransactions.collectAsState(initial = emptyList())
+        val budgetFlow = budgetRepository.getBudgetByCategory(categoryId)
+        val budget by budgetFlow.collectAsState(initial = null)
+
+        // Generate monthly spending data for BudgetScreen chart
+        val monthlySpendingData = remember(allTransactions, categoryId) {
+            val data = mutableListOf<Pair<String, Long>>()
+            for (i in 5 downTo 0) {
+                val cal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
+                val monthStart = cal.apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val monthEnd = cal.apply {
+                    set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                    set(Calendar.HOUR_OF_DAY, 23)
+                    set(Calendar.MINUTE, 59)
+                    set(Calendar.SECOND, 59)
+                    set(Calendar.MILLISECOND, 999)
+                }.timeInMillis
+
+                val monthSpending = allTransactions
+                    .filter { it.category.equals(categoryId, ignoreCase = true) &&
+                              it.timestamp in monthStart..monthEnd && it.isExpense }
+                    .sumOf { it.amount }
+
+                val label = "${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.YEAR)}"
+                data.add(label to monthSpending)
+            }
+            data
+        }
+
+        BudgetScreen(
+            categoryId = categoryId,
+            categoryName = categoryInfo.name,
+            categoryColor = categoryInfo.color,
+            categoryIconResId = categoryInfo.iconResId,
+            monthlySpendingData = monthlySpendingData,
+            existingBudget = budget?.monthlyBudget,
+            onBack = { showBudgetScreenFor = null },
+            onSave = { budgetAmount ->
+                scope.launch {
+                    budgetRepository.saveBudget(categoryId, budgetAmount)
+                }
+                showBudgetScreenFor = null
+            }
+        )
+        return
     }
 
     if (showDetailCategoryScreen != null) {
@@ -306,7 +372,51 @@ fun AnalyticsScreen() {
             )
         }
         
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        item { Spacer(modifier = Modifier.height(32.dp)) }
+
+        // ============== UNDEFINED ITEMS ENTRY ==============
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                TextButton(
+                    onClick = { showUndefinedScreen = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_cat_undefined),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Review Undefined",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                TextButton(
+                    onClick = { showCalendarScreen = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Calendar View",
+                        color = Primary
+                    )
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(32.dp)) }
         
         // ============== PERIOD SELECTOR + DATE NAVIGATOR ==============
         item {
@@ -416,48 +526,6 @@ fun AnalyticsScreen() {
         
         item { Spacer(modifier = Modifier.height(24.dp)) }
         
-        // ============== UNDEFINED ITEMS ENTRY ==============
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                TextButton(
-                    onClick = { showUndefinedScreen = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_cat_undefined),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Review Undefined",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                TextButton(
-                    onClick = { showCalendarScreen = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CalendarToday,
-                        contentDescription = null,
-                        tint = Primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Calendar View",
-                        color = Primary
-                    )
-                }
-            }
-        }
-        
         item { Spacer(modifier = Modifier.height(24.dp)) }
         
         // ============== CATEGORY LIST ==============
@@ -478,31 +546,11 @@ fun AnalyticsScreen() {
 
         // ============== SPENDING BUDGET SECTION ==============
         item {
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Spending Budget",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-        }
-
-        item {
             BudgetOverviewCard(
                 categoryTotals = processedCategoryTotals,
                 budgets = allBudgets,
-                onCategoryClick = { categoryId -> showDetailCategoryScreen = categoryId }
+                onCategoryClick = { categoryId -> showDetailCategoryScreen = categoryId },
+                onSetBudget = { categoryId -> showBudgetScreenFor = categoryId }
             )
         }
 
@@ -1213,32 +1261,67 @@ fun DonutChartCard(
         }
     }
 
-    // Calculate dynamic height based on number of categories
+    // Fixed large donut chart size - the donut itself is 85dp radius with ~47dp stroke
+    val fixedDonutSize = 220.dp
+
+    // Calculate required height for labels - each label is approximately 36dp tall with spacing
     val categoryCount = categoryTotals.size
-    val chartHeight = when {
-        categoryCount <= 3 -> 240.dp
-        categoryCount <= 5 -> 280.dp
-        else -> 320.dp
-    }
+    val leftSideCount = chartDataList.count { it.isLeftSide }
+    val rightSideCount = categoryCount - leftSideCount
+    val maxItemsPerSide = maxOf(leftSideCount, rightSideCount)
+
+    // Each label item is approximately 40dp (icon row + name text + spacing)
+    val labelItemHeight = 40.dp
+    val labelSpacing = 4.dp
+    val requiredLabelHeight = (maxItemsPerSide * labelItemHeight.value + (maxItemsPerSide - 1).coerceAtLeast(0) * labelSpacing.value).dp
+
+    // Chart height is the maximum of fixed donut size and required label space
+    val chartHeight = maxOf(fixedDonutSize, requiredLabelHeight + 32.dp)
 
     // 2. Render Layout
+    val gradientBrush = Brush.horizontalGradient(
+        colors = listOf(GradientStart, GradientEnd)
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "Total Spending",
-            style = MaterialTheme.typography.titleMedium,
-            color = TextSecondary
-        )
-        Text(
-            text = formatCurrency(totalAmount),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        )
+        // Gradient Header for Total Spending
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(gradientBrush)
+                    .padding(vertical = 20.dp, horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Total Spending",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextCard.copy(alpha = 0.8f),
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatCurrency(totalAmount),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextCard
+                    )
+                }
+            }
+        }
         
         Spacer(modifier = Modifier.height(12.dp))
         Box(
@@ -1271,8 +1354,11 @@ data class ChartSliceData(
 fun DonutChartCustomLayout(
     slices: List<ChartSliceData>,
     selectedCategory: String?,
-    onCategorySelected: (String?) -> Unit
+    onCategorySelected: (String?) -> Unit,
+    fixedDonutRadiusDp: Float = 80f
 ) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fixedRadiusPx = with(density) { fixedDonutRadiusDp.dp.toPx() }
     Layout(
         content = {
             slices.forEach { slice ->
@@ -1284,23 +1370,24 @@ fun DonutChartCustomLayout(
         },
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(slices, selectedCategory) {
-                detectTapGestures { tapOffset ->
-                    val width = size.width.toFloat()
-                    val height = size.height.toFloat()
+            .clipToBounds()
+            .pointerInput(slices, selectedCategory, fixedRadiusPx) {
+                detectTapGestures { tapOffset: Offset ->
+                    val width = this.size.width.toFloat()
+                    val height = this.size.height.toFloat()
                     val center = Offset(width / 2f, height / 2f)
-                    // Slightly smaller donut to make room for larger labels
-                    val radiusPx = minOf(width, height) / 4.2f
+                    // Use fixed radius for the donut
+                    val radiusPx = fixedRadiusPx
                     val donutThickness = radiusPx * 0.55f
 
                     // Calculate distance from center
                     val dx = tapOffset.x - center.x
                     val dy = tapOffset.y - center.y
-                    val distance = sqrt(dx * dx + dy * dy)
+                    val distance = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
 
                     // Check if tap is within donut ring
                     val innerRadius = radiusPx - donutThickness / 2f
-                    val outerRadius = radiusPx + donutThickness / 2f + 6.dp.toPx() // Include highlight area
+                    val outerRadius = radiusPx + donutThickness / 2f + with(density) { 6.dp.toPx() } // Include highlight area
 
                     if (distance >= innerRadius && distance <= outerRadius) {
                         // Calculate angle of tap (in degrees, 0 = right, going clockwise)
@@ -1335,11 +1422,11 @@ fun DonutChartCustomLayout(
                 }
             }
             .drawBehind {
-                val width = size.width
-                val height = size.height
+                val width = this.size.width
+                val height = this.size.height
                 val center = Offset(width / 2f, height / 2f)
-                // Slightly smaller donut to make room for larger labels
-                val radiusPx = size.minDimension / 4.2f
+                // Use fixed radius for the donut
+                val radiusPx = fixedRadiusPx
                 val donutThickness = radiusPx * 0.55f // Thicker stroke = smaller inner circle
 
                 // --- DRAW DONUT ---
@@ -1373,7 +1460,7 @@ fun DonutChartCustomLayout(
                         color = Color.White,
                         start = lineStart,
                         end = lineEnd,
-                        strokeWidth = 2.dp.toPx()
+                        strokeWidth = with(this@drawBehind) { 2.dp.toPx() }
                     )
                 }
             }
@@ -1381,8 +1468,8 @@ fun DonutChartCustomLayout(
         val width = constraints.maxWidth
         val height = constraints.maxHeight
 
-        // Calculate the donut position - match the drawing radius
-        val donutRadius = minOf(width, height) / 4.2f
+        // Use fixed donut radius for positioning labels
+        val donutRadius = fixedRadiusPx
 
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         
@@ -1407,36 +1494,37 @@ fun DonutChartCustomLayout(
              
              // Dynamic sizing based on number of items
              val maxItemsPerSide = maxOf(leftItems.size, rightItems.size)
-             val verticalSpacing = when {
-                 maxItemsPerSide <= 2 -> 6
-                 maxItemsPerSide <= 3 -> 3
-                 maxItemsPerSide <= 4 -> 1
-                 else -> 0
+             val spacingDp = when {
+                 maxItemsPerSide <= 2 -> 6.dp
+                 maxItemsPerSide <= 3 -> 3.dp
+                 maxItemsPerSide <= 4 -> 1.dp
+                 else -> 0.dp
              }
+             val verticalSpacing = with(density) { spacingDp.toPx() }
 
-             // Layout Left - position labels at left edge of screen, left-aligned
-             val leftMeasuredHeights = leftItems.map { placeables[it.first].height }
-             val totalLeftHeight = leftMeasuredHeights.sum() + (leftItems.size - 1).coerceAtLeast(0) * verticalSpacing
-             var yCursorLeft = (height - totalLeftHeight) / 2
-             if (yCursorLeft < 0) yCursorLeft = 0
-             
-             leftItems.forEach { (index, _) ->
-                 val p = placeables[index]
-                 // Position left labels at left edge of screen
-                 p.place(0, yCursorLeft)
-                 yCursorLeft += p.height + verticalSpacing
-             }
-             
-             // Layout Right - position labels at right edge of screen, right-aligned
-             val rightMeasuredHeights = rightItems.map { placeables[it.first].height }
-             val totalRightHeight = rightMeasuredHeights.sum() + (rightItems.size - 1).coerceAtLeast(0) * verticalSpacing
-             var yCursorRight = (height - totalRightHeight) / 2
-             if (yCursorRight < 0) yCursorRight = 0
+              // Layout Left - position labels at left edge of screen, left-aligned
+              val leftMeasuredHeights = leftItems.map { placeables[it.first].height }
+              val totalLeftHeight = leftMeasuredHeights.sum() + (leftItems.size - 1).coerceAtLeast(0) * verticalSpacing
+              var yCursorLeft = (height - totalLeftHeight) / 2f
+              if (yCursorLeft < 0f) yCursorLeft = 0f
+              
+              leftItems.forEach { (index, _) ->
+                  val p = placeables[index]
+                  // Position left labels at left edge of screen
+                  p.place(0, yCursorLeft.toInt())
+                  yCursorLeft += p.height + verticalSpacing
+              }
+              
+              // Layout Right - position labels at right edge of screen, right-aligned
+              val rightMeasuredHeights = rightItems.map { placeables[it.first].height }
+              val totalRightHeight = rightMeasuredHeights.sum() + (rightItems.size - 1).coerceAtLeast(0) * verticalSpacing
+              var yCursorRight = (height - totalRightHeight) / 2f
+              if (yCursorRight < 0f) yCursorRight = 0f
              
              rightItems.forEach { (index, _) ->
                  val p = placeables[index]
                  // Position right labels at right edge of screen
-                 p.place(width - p.width, yCursorRight)
+                 p.place(width - p.width, yCursorRight.toInt())
                  yCursorRight += p.height + verticalSpacing
              }
          }
@@ -1570,16 +1658,19 @@ fun CategoryBreakdownItem(
                     fontSize = 16.sp
                 )
 
-                // Only show arrow for non-undefined categories
-                if (!isUndefinedCategory) {
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = ">",
-                        fontSize = 16.sp,
-                        color = TextSecondary,
-                        fontWeight = FontWeight.Light
-                    )
+                // Fixed size Box for arrow ensure amounts stay aligned even if arrow is gone
+                Box(
+                    modifier = Modifier.width(24.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    if (!isUndefinedCategory) {
+                        Text(
+                            text = ">",
+                            fontSize = 16.sp,
+                            color = TextSecondary,
+                            fontWeight = FontWeight.Light
+                        )
+                    }
                 }
             }
         }
@@ -1619,17 +1710,21 @@ fun EmptyBreakdownState() {
 fun BudgetOverviewCard(
     categoryTotals: List<CategoryTotal>,
     budgets: List<com.chulo.kaching.data.Budget>,
-    onCategoryClick: (String) -> Unit
+    onCategoryClick: (String) -> Unit,
+    onSetBudget: (String) -> Unit = onCategoryClick // Default to same behavior
 ) {
-    // Filter out undefined category from budgets
+    // Filter out undefined category from budgets (case-insensitive)
     val validBudgets = budgets.filter {
-        it.categoryId != "undefined" && it.categoryId != "general"
+        !it.categoryId.equals("undefined", ignoreCase = true) &&
+        !it.categoryId.equals("general", ignoreCase = true)
     }
     val budgetedCategoryIds = validBudgets.map { it.categoryId }.toSet()
 
-    // Categories with spending but no budget (excluding undefined)
+    // Categories with spending but no budget (excluding undefined, case-insensitive)
     val unbudgetedCategories = categoryTotals.filter {
-        it.category !in budgetedCategoryIds && it.category != "undefined" && it.category != "general" 
+        it.category !in budgetedCategoryIds &&
+        !it.category.equals("undefined", ignoreCase = true) &&
+        !it.category.equals("general", ignoreCase = true)
     }
 
     // Create budgeted items from actual database budgets (excluding undefined)
@@ -1679,13 +1774,24 @@ fun BudgetOverviewCard(
     val totalItems = budgetedItems.size + unbudgetedCategories.size
 
     Column {
-        // Header with arrow button
+        // Space above section
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Header with title and arrow button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                text = "Spending Budget",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+
             if (totalItems > 1) {
                 Box(
                     modifier = Modifier
@@ -1711,7 +1817,7 @@ fun BudgetOverviewCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         LazyRow(
             state = lazyListState,
@@ -1734,7 +1840,8 @@ fun BudgetOverviewCard(
                 CreateBudgetItemCard(
                     categoryId = categoryTotal.category,
                     spent = categoryTotal.total,
-                    onClick = { onCategoryClick(categoryTotal.category) }
+                    onClick = { onCategoryClick(categoryTotal.category) },
+                    onSetBudget = { onSetBudget(categoryTotal.category) }
                 )
             }
         }
@@ -1745,7 +1852,8 @@ fun BudgetOverviewCard(
 fun CreateBudgetItemCard(
     categoryId: String,
     spent: Long,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onSetBudget: () -> Unit = onClick // Default to same behavior
 ) {
     val catInfo = getCategoryById(categoryId)
     val categoryColor = catInfo.color
@@ -1828,6 +1936,7 @@ fun CreateBudgetItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFFFFE5F1)) // Light pink background
+                    .clickable { onSetBudget() }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {

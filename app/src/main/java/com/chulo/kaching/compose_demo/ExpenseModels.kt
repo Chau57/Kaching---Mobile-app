@@ -48,8 +48,7 @@ val investmentCategories = listOf(
 // All expense categories
 val expenseCategories = dailyExpenseCategories + incidentalCategories + fixedCategories + 
     listOf(
-        CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
-        CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE))
+        CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E))
     )
 
 // Keep old constant name for compatibility
@@ -64,7 +63,6 @@ val incomeCategories = listOf(
     CategoryItem("subsidy", "Subsidy", R.drawable.ic_cat_subsidy, Color(0xFF4DB6AC)),
     CategoryItem("salary", "Salary", R.drawable.ic_cat_salary, Color(0xFF9575CD)),
     CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
-    CategoryItem("other", "Other", R.drawable.ic_cat_grid, Color(0xFF90A4AE)),
 )
 
 data class EditTransactionData(

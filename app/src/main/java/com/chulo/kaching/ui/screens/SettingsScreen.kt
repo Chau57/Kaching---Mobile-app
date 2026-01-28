@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.*
@@ -23,12 +24,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.util.LocaleHelper
 import com.chulo.kaching.util.NotificationPermissionHelper
+import com.chulo.kaching.util.UserPreferences
 import kotlinx.coroutines.launch
 
 @Composable
@@ -45,6 +48,13 @@ fun SettingsScreen() {
     var aiStatusText by remember { mutableStateOf("Loading...") }
     val app = context.applicationContext as KachingApplication
     
+    // User profile from preferences
+    val displayName by UserPreferences.displayName.collectAsState()
+    var userEmail by remember { mutableStateOf("") }
+
+    // Edit Profile Dialog State
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val classifier = app.categoryClassifier
         val isGemini = classifier.isGeminiConfigured()
@@ -58,6 +68,10 @@ fun SettingsScreen() {
         
         // Refresh notification status
         isNotificationEnabled = NotificationPermissionHelper.isNotificationListenerEnabled(context)
+
+        // Initialize user preferences
+        UserPreferences.init(context)
+        userEmail = UserPreferences.getEmail(context).ifEmpty { "Not set" }
     }
 
     Column(
@@ -164,7 +178,7 @@ fun SettingsScreen() {
                 
                 // Username
                 Text(
-                    text = "Alex Johnson",
+                    text = displayName,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     color = Color.Black
@@ -174,7 +188,7 @@ fun SettingsScreen() {
                 
                 // Email
                 Text(
-                    text = "alex.j@example.com",
+                    text = userEmail,
                     color = Color.Gray,
                     fontSize = 14.sp
                 )
@@ -183,13 +197,7 @@ fun SettingsScreen() {
                 
                 // Edit Profile Button
                 OutlinedButton(
-                    onClick = {
-                         photoPickerLauncher.launch(
-                            androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
-                            )
-                        )
-                    },
+                    onClick = { showEditProfileDialog = true },
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4CAF9D))
                 ) {
@@ -199,11 +207,34 @@ fun SettingsScreen() {
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Change Picture", fontSize = 13.sp)
+                    Text("Edit Profile", fontSize = 13.sp)
                 }
             }
         }
-        
+
+        // Edit Profile Dialog
+        if (showEditProfileDialog) {
+            EditProfileDialog(
+                currentName = displayName,
+                currentEmail = userEmail.takeIf { it != "Not set" } ?: "",
+                onDismiss = { showEditProfileDialog = false },
+                onSave = { name, email ->
+                    UserPreferences.setDisplayName(context, name)
+                    UserPreferences.setEmail(context, email)
+                    userEmail = email.ifEmpty { "Not set" }
+                    showEditProfileDialog = false
+                    Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
+                },
+                onChangePhoto = {
+                    photoPickerLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+            )
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
         
         Text(
@@ -377,3 +408,102 @@ fun SettingsItem(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditProfileDialog(
+    currentName: String,
+    currentEmail: String,
+    onDismiss: () -> Unit,
+    onSave: (name: String, email: String) -> Unit,
+    onChangePhoto: () -> Unit
+) {
+    var nameText by remember { mutableStateOf(currentName) }
+    var emailText by remember { mutableStateOf(currentEmail) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Edit Profile",
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Change Photo Button
+                OutlinedButton(
+                    onClick = onChangePhoto,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CameraAlt,
+                        contentDescription = "Change Photo",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Change Photo")
+                }
+
+                // Username Field
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    label = { Text("Display Name") },
+                    placeholder = { Text("Enter your name") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = null
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                // Email Field
+                OutlinedTextField(
+                    value = emailText,
+                    onValueChange = { emailText = it },
+                    label = { Text("Email (optional)") },
+                    placeholder = { Text("Enter your email") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Email,
+                            contentDescription = null
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (nameText.isNotBlank()) {
+                        onSave(nameText.trim(), emailText.trim())
+                    }
+                },
+                enabled = nameText.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF9D))
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color.Gray)
+            }
+        }
+    )
+}
+

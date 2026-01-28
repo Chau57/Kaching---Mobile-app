@@ -109,7 +109,7 @@ RULES:
 - Output ONLY the category ID.
 - If the input is about income/receiving money, use an income ID.
 - If the input is vague or seemingly random text, output "undefined".
-- If it clearly fits none of the above specific categories, output "other".
+- If it clearly fits none of the above specific categories, output "undefined".
 - Do NOT explain. Do NOT output punctuation.
 
 EXAMPLES:
@@ -192,7 +192,7 @@ OUTPUT:
         "supermarket", "dining", "transport", "education", "shopping", "entertainment", 
         "beauty", "health", "charity", "bills", "housing", "family", "invest", "study",
         "salary", "bonus", "business", "profit", "subsidy", "debt_collect",
-        "undefined", "other"
+        "undefined"
     )
 
     /**
@@ -278,10 +278,11 @@ OUTPUT:
             "gift" to "gifts",
             "animals" to "pets",
             "pet" to "pets",
-            "other" to "general",
-            "others" to "general",
-            "misc" to "general",
-            "miscellaneous" to "general"
+            "other" to "undefined",
+            "others" to "undefined",
+            "misc" to "undefined",
+            "miscellaneous" to "undefined",
+            "general" to "undefined"
         )
 
         fuzzyMap[normalizedId]?.let { mappedId ->

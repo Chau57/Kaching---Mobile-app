@@ -181,13 +181,27 @@ class CategoryClassifierManager(
                 val isConfident = result.confidence >= CONFIDENCE_THRESHOLD
                 Log.d(TAG, "Gemini classification: ${result.categoryId} (${result.confidence}), isConfident=$isConfident")
 
+                // Apply Vietnamese Language Filter fallback if result is undefined
+                val finalCategoryId = if (result.categoryId == "undefined" || result.categoryId == "general" || result.categoryId == "other") {
+                    val filteredCategory = LanguageFilter.classifyWithFallback(text, result.categoryId)
+                    Log.d(TAG, "Vietnamese filter applied: $filteredCategory")
+                    filteredCategory
+                } else if (isConfident) {
+                    result.categoryId
+                } else {
+                    GeminiCategoryClassifier.UNCATEGORIZED_ID
+                }
+
+                val finalCategoryName = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == finalCategoryId }?.name
+                    ?: if (isConfident) result.categoryName else GeminiCategoryClassifier.UNCATEGORIZED_NAME
+
                 val finalResult = ClassificationResult(
-                    categoryId = if (isConfident) result.categoryId else GeminiCategoryClassifier.UNCATEGORIZED_ID,
-                    categoryName = if (isConfident) result.categoryName else GeminiCategoryClassifier.UNCATEGORIZED_NAME,
+                    categoryId = finalCategoryId,
+                    categoryName = finalCategoryName,
                     confidence = result.confidence,
                     source = ClassificationSource.GEMINI,
                     reasoning = result.reasoning,
-                    isConfident = isConfident
+                    isConfident = isConfident || finalCategoryId != "undefined"
                 )
                 synchronized(cache) { cache.put(text, finalResult) }
                 return@withContext finalResult
@@ -201,7 +215,23 @@ class CategoryClassifierManager(
             Log.w(TAG, "Gemini API key not configured")
         }
 
-        // Strategy 3: Fallback
+        // Strategy 3: Try Language Filter as last resort before fallback
+        val vietnameseResult = LanguageFilter.classifyByKeywords(text)
+        if (vietnameseResult != null) {
+            val category = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == vietnameseResult }
+            val finalResult = ClassificationResult(
+                categoryId = vietnameseResult,
+                categoryName = category?.name ?: vietnameseResult,
+                confidence = 0.75f,
+                source = ClassificationSource.RULES,
+                reasoning = "Vietnamese keyword match",
+                isConfident = true
+            )
+            synchronized(cache) { cache.put(text, finalResult) }
+            return@withContext finalResult
+        }
+
+        // Strategy 4: Fallback
         Log.w(TAG, "All classifiers failed, returning uncategorized")
         ClassificationResult.uncategorized("No classifier available")
     }
@@ -311,4 +341,3 @@ class CategoryClassifierManager(
         tfliteClassifier.close()
     }
 }
-

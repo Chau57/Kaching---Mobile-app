@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,8 +117,28 @@ fun HeaderSection() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var profileImageBitmap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     
+    // Dynamic greeting based on time
+    var greeting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Good Morning,") }
+
+    // User display name from preferences
+    val displayName by com.chulo.kaching.util.UserPreferences.displayName.collectAsState()
+
+    // Update greeting in real-time
+    LaunchedEffect(Unit) {
+        while (true) {
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            greeting = when {
+                hour < 12 -> "Good Morning,"
+                hour < 17 -> "Good Afternoon,"
+                else -> "Good Evening,"
+            }
+            kotlinx.coroutines.delay(60000) // Check every minute
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
          profileImageBitmap = com.chulo.kaching.util.ImageUtils.loadProfileImage(context)
+         com.chulo.kaching.util.UserPreferences.init(context)
     }
 
     Row(
@@ -126,12 +148,12 @@ fun HeaderSection() {
     ) {
         Column {
             Text(
-                text = "Good Morning,",
+                text = greeting,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
             Text(
-                text = "Chulo User",
+                text = displayName,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary

@@ -44,41 +44,40 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
         
         if (isExpense) {
             // Group 1: Daily Expenses - Orange
-            items.add(CategoryGridAdapter.ListItem.Header("Daily Expenses", android.graphics.Color.parseColor("#FF9800")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("supermarket")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("dining")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("transport")))
+            items.add(CategoryGridAdapter.ListItem.Section(
+                "Daily Expenses", 
+                android.graphics.Color.parseColor("#FFF3E0"), // Light Orange background
+                listOf("supermarket", "dining", "transport").map { getCategory(it) }
+            ))
             
             // Group 2: Incidental Expenses - Yellow
-            items.add(CategoryGridAdapter.ListItem.Header("Incidental Expenses", android.graphics.Color.parseColor("#FFC107")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("shopping")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("entertainment")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("beauty")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("health")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("charity")))
+            items.add(CategoryGridAdapter.ListItem.Section(
+                "Incidental Expenses", 
+                android.graphics.Color.parseColor("#FFFDE7"), // Light Yellow background
+                listOf("shopping", "entertainment", "beauty", "health", "charity").map { getCategory(it) }
+            ))
             
-            // Group 3: Fixed Expenses - Blue
-            items.add(CategoryGridAdapter.ListItem.Header("Fixed Expenses", android.graphics.Color.parseColor("#2196F3")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("bills")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("housing")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("education")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("family")))
+            // Group 3: Fixed Expenses - Dark Blue text, Light Blue background
+            items.add(CategoryGridAdapter.ListItem.Section(
+                "Fixed Expenses", 
+                android.graphics.Color.parseColor("#E3F2FD"), // Light Blue background
+                listOf("bills", "housing", "family").map { getCategory(it) }
+            ))
             
             // Group 4: Investment - Green
-             items.add(CategoryGridAdapter.ListItem.Header("Investment", android.graphics.Color.parseColor("#4CAF50")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("invest")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("study")))
+            items.add(CategoryGridAdapter.ListItem.Section(
+                "Investment", 
+                android.graphics.Color.parseColor("#E8F5E9"), // Light Green background
+                listOf("invest", "study").map { getCategory(it) }
+            ))
             
         } else {
             // INCOME CATEGORIES
-            items.add(CategoryGridAdapter.ListItem.Header("Income Sources", android.graphics.Color.parseColor("#4CAF50")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("debt")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("business")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("profit")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("bonus")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("allowance")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("salary")))
-            items.add(CategoryGridAdapter.ListItem.CategoryItem(getCategory("income"))) // Generic Income
+            items.add(CategoryGridAdapter.ListItem.Section(
+                "Income Sources", 
+                android.graphics.Color.parseColor("#E8F5E9"),
+                listOf("debt", "business", "profit", "bonus", "allowance", "salary", "income").map { getCategory(it) }
+            ))
         }
 
         val adapter = CategoryGridAdapter(items) { category ->
@@ -86,8 +85,15 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             dismiss()
         }
         
-        val layoutManager = GridLayoutManager(requireContext(), 1)
-        // No need for spanSizeLookup as all items are full width (span 1 of 1)
+        val spanCount = 4
+        val layoutManager = GridLayoutManager(requireContext(), spanCount)
+        layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int {
+                // Now every item is a full Section (Span 1 of a 1-column grid or Span 4 of 4-column)
+                // Actually, if we use a single column RecyclerView, just use span 1.
+                return 4
+            }
+        }
         
         binding.rvCategories.apply {
             this.layoutManager = layoutManager

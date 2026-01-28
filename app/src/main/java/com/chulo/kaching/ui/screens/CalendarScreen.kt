@@ -75,6 +75,24 @@ fun CalendarScreen(
         }
     }
 
+    // Calculate income per day
+    val incomeByDay = remember(transactionsByDay) {
+        transactionsByDay.mapValues { (_, transactions) ->
+            transactions.filter { !it.isExpense }.sumOf { it.amount }
+        }
+    }
+
+    // Calculate monthly totals
+    val monthlyTotalIncome = remember(monthTransactions) {
+        monthTransactions.filter { !it.isExpense }.sumOf { it.amount }
+    }
+
+    val monthlyTotalExpense = remember(monthTransactions) {
+        monthTransactions.filter { it.isExpense }.sumOf { it.amount }
+    }
+
+    val monthlyDifference = monthlyTotalIncome - monthlyTotalExpense
+
     // Get transactions for selected day
     val selectedDayTransactions = remember(transactionsByDay, selectedDay) {
         selectedDay?.let { transactionsByDay[it] } ?: emptyList()
@@ -84,6 +102,14 @@ fun CalendarScreen(
     val selectedDayTotal = remember(selectedDayTransactions) {
         selectedDayTransactions.filter { it.isExpense }.sumOf { it.amount }
     }
+
+    // Calculate total income for selected day
+    val selectedDayIncome = remember(selectedDayTransactions) {
+        selectedDayTransactions.filter { !it.isExpense }.sumOf { it.amount }
+    }
+
+    // Light purple color for selected day
+    val SelectedDayColor = Color(0xFFE1BEE7)
 
     val months = listOf("January", "February", "March", "April", "May", "June",
                         "July", "August", "September", "October", "November", "December")
@@ -177,6 +203,59 @@ fun CalendarScreen(
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Monthly Summary: Total Income, Total Expense, Difference
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            // Total Income
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Total Income",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = formatCurrency(monthlyTotalIncome),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Income
+                                )
+                            }
+
+                            // Total Expense
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Total Expense",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = formatCurrency(monthlyTotalExpense),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Expense
+                                )
+                            }
+
+                            // Difference
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Difference",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = formatCurrency(kotlin.math.abs(monthlyDifference)),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (monthlyDifference >= 0) Income else Expense
+                                )
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // Weekday headers
@@ -204,6 +283,8 @@ fun CalendarScreen(
                             month = selectedMonth,
                             selectedDay = selectedDay,
                             spendingByDay = spendingByDay,
+                            incomeByDay = incomeByDay,
+                            selectedDayColor = SelectedDayColor,
                             onDaySelected = { day -> selectedDay = day }
                         )
                     }
@@ -216,35 +297,84 @@ fun CalendarScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Primary.copy(alpha = 0.1f)),
+                        colors = CardDefaults.cardColors(containerColor = SelectedDayColor.copy(alpha = 0.3f)),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(16.dp)
                         ) {
-                            Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "Day $selectedDay Spending",
-                                    fontSize = 14.sp,
-                                    color = TextSecondary
+                                    text = "Day $selectedDay Summary",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
                                 )
                                 Text(
-                                    text = formatCurrency(selectedDayTotal),
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Expense
+                                    text = "${selectedDayTransactions.size} transactions",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
                                 )
                             }
 
-                            Text(
-                                text = "${selectedDayTransactions.size} transactions",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                // Income
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Income",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = formatCurrency(selectedDayIncome),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Income
+                                    )
+                                }
+
+                                // Expense
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Expense",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = formatCurrency(selectedDayTotal),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Expense
+                                    )
+                                }
+
+                                // Difference
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Difference",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    val dayDifference = selectedDayIncome - selectedDayTotal
+                                    Text(
+                                        text = formatCurrency(kotlin.math.abs(dayDifference)),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (dayDifference >= 0) Income else Expense
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -315,6 +445,8 @@ private fun CalendarGrid(
     month: Int,
     selectedDay: Int?,
     spendingByDay: Map<Int, Long>,
+    incomeByDay: Map<Int, Long>,
+    selectedDayColor: Color,
     onDaySelected: (Int) -> Unit
 ) {
     val calendar = Calendar.getInstance().apply {
@@ -335,7 +467,7 @@ private fun CalendarGrid(
     val isCurrentMonth = today.get(Calendar.YEAR) == year && today.get(Calendar.MONTH) == month
     val currentDay = if (isCurrentMonth) today.get(Calendar.DAY_OF_MONTH) else -1
 
-    // Format spending amount
+    // Format spending/income amount
     fun formatSpending(amount: Long): String {
         return if (amount >= 1000000) {
             "${DecimalFormat("#.#").format(amount / 1000000.0)}M"
@@ -360,7 +492,9 @@ private fun CalendarGrid(
                         val isSelected = day == selectedDay
                         val isToday = day == currentDay
                         val spending = spendingByDay[day] ?: 0L
-                        val hasTransactions = spending > 0
+                        val income = incomeByDay[day] ?: 0L
+                        val hasSpending = spending > 0
+                        val hasIncome = income > 0
 
                         Box(
                             modifier = Modifier
@@ -369,7 +503,7 @@ private fun CalendarGrid(
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(
                                     when {
-                                        isSelected -> Primary
+                                        isSelected -> selectedDayColor
                                         isToday -> Expense.copy(alpha = 0.15f)
                                         else -> BackgroundGray100
                                     }
@@ -382,42 +516,56 @@ private fun CalendarGrid(
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
                                 color = when {
-                                    isSelected -> Color.White
+                                    isSelected -> TextPrimary
                                     isToday -> Expense
                                     else -> TextPrimary
                                 },
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .padding(start = 3.dp, top = 1.dp)
+                                    .padding(start = 4.dp, top = 2.dp)
                             )
 
                             // Red dot in top-right corner for current day
-                            if (isToday && !isSelected) {
+                            if (isToday) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(end = 4.dp, top = 4.dp)
-                                        .size(6.dp)
+                                        .size(4.dp)
                                         .clip(CircleShape)
                                         .background(Expense)
                                 )
                             }
 
-                            // Spending amount in bottom-right corner - slightly larger, RED color
-                            if (hasTransactions) {
-                                Text(
-                                    text = formatSpending(spending),
-                                    fontSize = 9.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = when {
-                                        isSelected -> Color.White
-                                        else -> Expense
-                                    },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(end = 2.dp, bottom = 1.dp),
-                                    maxLines = 1
-                                )
+                            // Income and Expense in bottom-right corner, income directly above expense
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 4.dp, bottom = 2.dp),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                // Position 1: Income (Green) directly above expense
+                                if (hasIncome) {
+                                    Text(
+                                        text = formatSpending(income),
+                                        fontSize = 9.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = Income,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                // Position 2: Expense (Red) at the very bottom
+                                if (hasSpending) {
+                                    Text(
+                                        text = formatSpending(spending),
+                                        fontSize = 9.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = Expense,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     } else {

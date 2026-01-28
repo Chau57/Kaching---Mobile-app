@@ -49,10 +49,10 @@ val allCategories = mapOf(
     "subsidy" to CategoryInfo("subsidy", "Subsidy", "💵", R.drawable.ic_cat_subsidy, Color(0xFF4DB6AC)),
     "investment_income" to CategoryInfo("investment_income", "Invest", "📈", R.drawable.ic_cat_invest, Color(0xFF26A69A)),
     
-    // Other
-    "other" to CategoryInfo("other", "Other", "📝", R.drawable.ic_cat_grid, Color(0xFF90A4AE)),
-    // Undefined
+    // Undefined - for uncategorized transactions
     "undefined" to CategoryInfo("undefined", "Undefined", "❓", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
+    // Other - opens interface containing all specific categories
+    "other" to CategoryInfo("other", "Other", "📁", R.drawable.ic_cat_other, Color(0xFF607D8B)),
 )
 
 // Default category for unknown IDs

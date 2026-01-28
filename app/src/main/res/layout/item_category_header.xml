@@ -4,25 +4,21 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="16dp"
-    android:paddingBottom="8dp"
-    android:paddingStart="4dp">
+    android:padding="12dp">
 
     <ImageView
         android:id="@+id/iv_icon"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
         android:layout_marginEnd="8dp"
-        android:src="@drawable/ic_category_grid"
-        android:backgroundTint="@color/coral_pink"/>
+        android:src="@drawable/ic_cat_receipt" />
 
     <TextView
         android:id="@+id/tv_header"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Header Title"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:textColor="@color/coral_pink"/>
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
 </LinearLayout>
