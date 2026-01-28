@@ -1,35 +1,34 @@
 package com.chulo.kaching.ui.screens
 
-import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+    import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
@@ -37,13 +36,26 @@ import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.CategoryTotal
 import com.chulo.kaching.ui.AnalyticsViewModel
 import com.chulo.kaching.ui.AnalyticsViewModelFactory
-import com.github.mikephil.charting.charts.PieChart
-import com.github.mikephil.charting.data.PieData
-import com.github.mikephil.charting.data.PieDataSet
-import com.github.mikephil.charting.data.PieEntry
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sqrt
 import java.util.*
+import java.text.SimpleDateFormat
+import java.text.DecimalFormat
+import java.util.Locale
+import androidx.core.graphics.toColorInt
+import com.chulo.kaching.compose_demo.getCategoryById
 
-// Report Period Options
 enum class ReportPeriod(val label: String) {
     DAY("Day"),
     WEEK("Week"),
@@ -57,15 +69,15 @@ fun AnalyticsScreen() {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
     val repository = app.repository
-    
+    val budgetRepository = app.budgetRepository
+
     val viewModel: AnalyticsViewModel = viewModel(
         factory = AnalyticsViewModelFactory(repository)
     )
 
-    val spending by viewModel.monthlySpending.collectAsState()
     val categoryTotals by viewModel.categoryTotals.collectAsState()
-    
-    // Report Period State
+    val allBudgets by budgetRepository.allBudgets.collectAsState(initial = emptyList())
+
     var selectedPeriod by remember { mutableStateOf(ReportPeriod.MONTH) }
     val calendar = remember { Calendar.getInstance() }
     var selectedDay by remember { mutableStateOf(calendar.get(Calendar.DAY_OF_MONTH)) }
@@ -85,7 +97,6 @@ fun AnalyticsScreen() {
         }.timeInMillis) 
     }
     
-    // Custom Range State
     var customStartMillis by remember { 
         mutableStateOf(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -30) }.timeInMillis) 
     }
@@ -140,6 +151,106 @@ fun AnalyticsScreen() {
         }
         viewModel.setDateRange(start, end)
     }
+
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    
+    var showUndefinedScreen by remember { mutableStateOf(false) }
+    
+    var showCalendarScreen by remember { mutableStateOf(false) }
+
+    var showDetailCategoryScreen by remember { mutableStateOf<String?>(null) }
+
+    // Compute current date range for DetailCategoryScreen
+    val currentDateRange = remember(selectedPeriod, selectedDay, selectedMonth, selectedYear, weekStartMillis, customStartMillis, customEndMillis) {
+        when (selectedPeriod) {
+            ReportPeriod.DAY -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.set(Calendar.HOUR_OF_DAY, 23)
+                cal.set(Calendar.MINUTE, 59)
+                cal.set(Calendar.SECOND, 59)
+                cal.set(Calendar.MILLISECOND, 999)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.WEEK -> {
+                val s = weekStartMillis
+                val cal = Calendar.getInstance().apply { timeInMillis = s }
+                cal.add(Calendar.DAY_OF_YEAR, 6)
+                cal.set(Calendar.HOUR_OF_DAY, 23)
+                cal.set(Calendar.MINUTE, 59)
+                cal.set(Calendar.SECOND, 59)
+                cal.set(Calendar.MILLISECOND, 999)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.MONTH -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, selectedMonth, 1, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.add(Calendar.MONTH, 1)
+                cal.add(Calendar.MILLISECOND, -1)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.YEAR -> {
+                val cal = Calendar.getInstance()
+                cal.set(selectedYear, Calendar.JANUARY, 1, 0, 0, 0)
+                cal.set(Calendar.MILLISECOND, 0)
+                val s = cal.timeInMillis
+                cal.set(selectedYear, Calendar.DECEMBER, 31, 23, 59, 59)
+                s to cal.timeInMillis
+            }
+            ReportPeriod.CUSTOM -> customStartMillis to customEndMillis
+        }
+    }
+
+    if (showDetailCategoryScreen != null) {
+        DetailCategoryScreen(
+            categoryId = showDetailCategoryScreen!!,
+            repository = repository,
+            startDate = currentDateRange.first,
+            endDate = currentDateRange.second,
+            onBack = { showDetailCategoryScreen = null }
+        )
+        return
+    }
+
+    if (showCalendarScreen) {
+        CalendarScreen(
+            onBack = { showCalendarScreen = false }
+        )
+        return
+    }
+
+    if (showUndefinedScreen) {
+        UndefinedTransactionsScreen(
+            onBack = { showUndefinedScreen = false },
+            repository = repository
+        )
+        return
+    }
+
+    // Merge General into Undefined Logic
+    val processedCategoryTotals = remember(categoryTotals) {
+        val undefinedList = categoryTotals.filter { it.category == "undefined" || it.category == "general" }
+        val rest = categoryTotals.filter { it.category != "undefined" && it.category != "general" }
+        
+        val mergedUndefined = if (undefinedList.isNotEmpty()) {
+            val total = undefinedList.sumOf { it.total }
+            val count = undefinedList.sumOf { it.count }
+            CategoryTotal("undefined", total, count)
+        } else null
+        
+        val result = rest.toMutableList()
+        if (mergedUndefined != null) {
+             result.add(mergedUndefined)
+        }
+        result.sortedByDescending { it.total }
+    }
+    
+    // Recalculate spending based on processed list to ensure consistency
+    val displayedSpending = processedCategoryTotals.sumOf { it.total }
     
     // Smart Insight visibility
     var showInsight by remember { mutableStateOf(true) }
@@ -155,12 +266,12 @@ fun AnalyticsScreen() {
                 set(Calendar.MONTH, selectedMonth)
                 set(Calendar.DAY_OF_MONTH, selectedDay)
             }
-            java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(cal.time)
+            SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(cal.time)
         }
         ReportPeriod.WEEK -> {
             // Display range: Start - End
             val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
-            val sdf = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH)
+            val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
             val startText = sdf.format(cal.time)
             cal.add(Calendar.DAY_OF_YEAR, 6)
             val endText = sdf.format(cal.time)
@@ -169,27 +280,18 @@ fun AnalyticsScreen() {
         ReportPeriod.MONTH -> "${months[selectedMonth]} $selectedYear"
         ReportPeriod.YEAR -> "$selectedYear"
         ReportPeriod.CUSTOM -> {
-            val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH)
+            val sdf = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
             "${sdf.format(customStartMillis)} - ${sdf.format(customEndMillis)}"
         }
     }
     
-    // Use harmonious chart colors from KachingColors
-    val chartColors = listOf(
-        android.graphics.Color.parseColor("#FF7043"), // Deep Orange - Food
-        android.graphics.Color.parseColor("#42A5F5"), // Blue - Transport
-        android.graphics.Color.parseColor("#AB47BC"), // Purple - Shopping
-        android.graphics.Color.parseColor("#26A69A"), // Teal - Bills
-        android.graphics.Color.parseColor("#66BB6A"), // Green - Health
-        android.graphics.Color.parseColor("#FFCA28")  // Amber - Entertainment
-    )
+    // Chart colors removed - using category-specific colors instead
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(BackgroundPrimary)
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
         contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         // ============== HEADER ==============
@@ -203,6 +305,8 @@ fun AnalyticsScreen() {
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        
+        item { Spacer(modifier = Modifier.height(24.dp)) }
         
         // ============== PERIOD SELECTOR + DATE NAVIGATOR ==============
         item {
@@ -287,6 +391,8 @@ fun AnalyticsScreen() {
             )
         }
         
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+        
         // ============== SMART INSIGHT BANNER ==============
         if (showInsight) {
             item {
@@ -297,37 +403,112 @@ fun AnalyticsScreen() {
             }
         }
         
-        // ============== DONUT CHART CARD ==============
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+        
         item {
-            DonutChartCard(
-                totalAmount = spending,
-                categoryTotals = categoryTotals
-            )
+                DonutChartCard(
+                    totalAmount = displayedSpending,
+                    categoryTotals = processedCategoryTotals,
+                    selectedCategory = selectedCategory,
+                    onCategorySelected = { selectedCategory = it }
+                )
+            }
+        
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+        
+        // ============== UNDEFINED ITEMS ENTRY ==============
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                TextButton(
+                    onClick = { showUndefinedScreen = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_cat_undefined),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Review Undefined",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                TextButton(
+                    onClick = { showCalendarScreen = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Calendar View",
+                        color = Primary
+                    )
+                }
+            }
         }
         
-        // ============== CATEGORY BREAKDOWN HEADER ==============
-        item {
-            Text(
-                text = "Category Breakdown",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
         
         // ============== CATEGORY LIST ==============
-        if (categoryTotals.isEmpty()) {
+        if (processedCategoryTotals.isEmpty()) {
             item {
                 EmptyBreakdownState()
             }
         } else {
-            items(categoryTotals) { category ->
-                CategoryBreakdownItem(category = category, totalSpending = spending)
+            itemsIndexed(processedCategoryTotals) { index, category ->
+                CategoryBreakdownItem(
+                    category = category,
+                    isSelected = category.category == selectedCategory,
+                    onClick = { showDetailCategoryScreen = category.category },
+                    showDivider = index < processedCategoryTotals.size - 1
+                )
             }
         }
-        
 
+        // ============== SPENDING BUDGET SECTION ==============
+        item {
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Spending Budget",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+
+        item {
+            BudgetOverviewCard(
+                categoryTotals = processedCategoryTotals,
+                budgets = allBudgets,
+                onCategoryClick = { categoryId -> showDetailCategoryScreen = categoryId }
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(80.dp))
+        }
     }
 }
 
@@ -342,8 +523,10 @@ fun ReportPeriodSelector(
     currentWeek: Int,
     currentDay: Int,
     onDateSelected: (day: Int, week: Int, month: Int, year: Int) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
+    @Suppress("UNUSED_PARAMETER")
+    onPrevious: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER")
+    onNext: () -> Unit = {},
     customStart: Long,
     customEnd: Long,
     onCustomRangeChange: (Long, Long) -> Unit,
@@ -481,7 +664,7 @@ fun ReportPeriodSelector(
                                     .clickable {
                                         val datePicker = android.app.DatePickerDialog(
                                             context,
-                                            { _, year, month, day ->
+                                            { _, _, _, _ ->
                                                 onPeriodChange(selectedPeriod) // trigger update
                                             },
                                             tempSelectedYear,
@@ -595,8 +778,7 @@ fun ReportPeriodSelector(
                         
                         ReportPeriod.WEEK -> {
                             // Week Picker - Calendar style with weeks
-                            val weekCalendar = remember { Calendar.getInstance() }
-                            
+
                             // Month/Year selector for week view
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -676,14 +858,9 @@ fun ReportPeriodSelector(
                                         add(Calendar.DAY_OF_YEAR, weekOffset * 7)
                                     }
                                     
-                                    // Determine week number from the "representative" day (e.g., Thursday of this week)
-                                    // Standard ISO approach
-                                    val repDay = (rowStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 3) }
-                                    val currentWeekNum = repDay.get(Calendar.WEEK_OF_YEAR)
-                                    
-                                    if (weekOffset > 0 && rowStartCal.get(Calendar.MONTH) != tempSelectedMonth && rowStartCal.get(Calendar.MONTH) != (tempSelectedMonth + 11)%12) {
-                                        // Provide exit if we drifted far (simple check)
-                                        // or just limit 5 rows
+                                    // Skip if we've drifted too far from the selected month
+                                    if (weekOffset > 0 && rowStartCal.get(Calendar.MONTH) != tempSelectedMonth && rowStartCal.get(Calendar.MONTH) != (tempSelectedMonth + 11) % 12) {
+                                        continue
                                     }
 
                                     // Determine week number from the "representative" day
@@ -754,10 +931,10 @@ fun ReportPeriodSelector(
                             // Show selected week date range (Using weekStart)
                             Spacer(Modifier.height(12.dp))
                             val wsCal = Calendar.getInstance().apply { timeInMillis = weekStart }
-                            val wsText = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH).format(wsCal.time)
+                            val wsText = SimpleDateFormat("dd MMM", Locale.ENGLISH).format(wsCal.time)
                             wsCal.add(Calendar.DAY_OF_YEAR, 6)
-                            val weText = java.text.SimpleDateFormat("dd MMM", java.util.Locale.ENGLISH).format(wsCal.time)
-                            
+                            val weText = SimpleDateFormat("dd MMM", Locale.ENGLISH).format(wsCal.time)
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -779,8 +956,8 @@ fun ReportPeriodSelector(
                         ReportPeriod.CUSTOM -> {
                             // Custom Range - Combined Date Range Display
                             // Use passed params: customStart, customEnd
-                            val dateFormat = remember { java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH) }
-                            
+                            val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH) }
+
                             Text("📅 Custom Date Range", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             
                             Spacer(Modifier.height(12.dp))
@@ -991,183 +1168,427 @@ fun SmartInsightBanner(
 @Composable
 fun DonutChartCard(
     totalAmount: Long,
-    categoryTotals: List<CategoryTotal>
+    categoryTotals: List<CategoryTotal>,
+    selectedCategory: String?,
+    onCategorySelected: (String?) -> Unit
 ) {
-    // Calculate colors dynamically based on category names
-    val dynamicColors = remember(categoryTotals) {
-        categoryTotals.map { total ->
+    // Use all categories for the chart (percentage is calculated from total)
+    val totalDisplayed = categoryTotals.sumOf { it.total }
+
+    // Calculate angles - move currentAngle inside remember block
+    val chartDataList = remember(categoryTotals, totalDisplayed) {
+        var currentAngle = -90f
+        categoryTotals.map { item ->
+            val sweep = if (totalDisplayed > 0) (item.total.toFloat() / totalDisplayed) * 360f else 0f
+            val start = currentAngle
+            currentAngle += sweep
+            
+            // Resolve Color
             val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
-                it.name.equals(total.category, ignoreCase = true) 
+                it.name.equals(item.category, ignoreCase = true) 
             }
-            try {
-                if (cat != null) android.graphics.Color.parseColor(cat.colorHex) 
-                else android.graphics.Color.GRAY // Fallback
-            } catch (e: Exception) {
-                android.graphics.Color.GRAY
-            }
+            val colorInt = try {
+                 if (cat != null) cat.colorHex.toColorInt()
+                 else android.graphics.Color.GRAY
+            } catch (_: Exception) { android.graphics.Color.GRAY }
+
+            val catInfo = getCategoryById(item.category)
+
+            // Determine if label should be on left side
+            var midAngle = start + sweep / 2
+            while (midAngle < 0) midAngle += 360
+            while (midAngle >= 360) midAngle -= 360
+            val isLeft = midAngle > 90 && midAngle < 270
+
+            ChartSliceData(
+                category = item,
+                startAngle = start,
+                sweepAngle = sweep,
+                color = Color(colorInt),
+                icon = catInfo.iconResId,
+                emoji = catInfo.emoji,
+                percentage = if (totalDisplayed > 0) kotlin.math.round(item.total.toFloat() / totalDisplayed * 100).toInt() else 0,
+                isLeftSide = isLeft
+            )
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = BackgroundCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    // Calculate dynamic height based on number of categories
+    val categoryCount = categoryTotals.size
+    val chartHeight = when {
+        categoryCount <= 3 -> 240.dp
+        categoryCount <= 5 -> 280.dp
+        else -> 320.dp
+    }
+
+    // 2. Render Layout
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        Text(
+            text = "Total Spending",
+            style = MaterialTheme.typography.titleMedium,
+            color = TextSecondary
+        )
+        Text(
+            text = formatCurrency(totalAmount),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        )
+        
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 0.dp)
+                .height(chartHeight)
         ) {
-            // Title
-            Text(
-                text = "Total Spending",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextHint
+            DonutChartCustomLayout(
+                slices = chartDataList,
+                selectedCategory = selectedCategory,
+                onCategorySelected = onCategorySelected
             )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Chart Container
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(250.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                // Pie Chart
-                if (categoryTotals.isNotEmpty()) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PieChart(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                description.isEnabled = false
-                                legend.isEnabled = false // Disable legend, we have list below
-                                isDrawHoleEnabled = true
-                                holeRadius = 65f
-                                transparentCircleRadius = 0f
-                                setHoleColor(android.graphics.Color.WHITE)
-                                setDrawEntryLabels(false)
-                                setTouchEnabled(true)
-                                animateY(800)
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        update = { chart ->
-                            val entries = categoryTotals.map { 
-                                PieEntry(it.total.toFloat(), it.category) 
-                            }
-                            val dataSet = PieDataSet(entries, "").apply {
-                                colors = dynamicColors
-                                setDrawValues(false)
-                                sliceSpace = 2f
-                            }
-                            chart.data = PieData(dataSet)
-                            chart.invalidate()
-                        }
-                    )
-                }
-                
-                // Center Amount Overlay
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = formatCurrency(totalAmount),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "✨ Tracked",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MintDark
-                    )
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            // Dynamic Legend
-            DynamicLegend(categoryTotals = categoryTotals)
         }
     }
 }
 
-// ============== CATEGORY BREAKDOWN ITEM ==============
+data class ChartSliceData(
+    val category: CategoryTotal,
+    val startAngle: Float,
+    val sweepAngle: Float,
+    val color: Color,
+    val icon: Int?,
+    val emoji: String,
+    val percentage: Int,
+    val isLeftSide: Boolean = false
+)
+
 @Composable
-fun CategoryBreakdownItem(category: CategoryTotal, totalSpending: Long) {
+fun DonutChartCustomLayout(
+    slices: List<ChartSliceData>,
+    selectedCategory: String?,
+    onCategorySelected: (String?) -> Unit
+) {
+    Layout(
+        content = {
+            slices.forEach { slice ->
+                ChartLabelItem(
+                    slice = slice,
+                    onClick = { onCategorySelected(if (slice.category.category == selectedCategory) null else slice.category.category) }
+                )
+            }
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(slices, selectedCategory) {
+                detectTapGestures { tapOffset ->
+                    val width = size.width.toFloat()
+                    val height = size.height.toFloat()
+                    val center = Offset(width / 2f, height / 2f)
+                    // Slightly smaller donut to make room for larger labels
+                    val radiusPx = minOf(width, height) / 4.2f
+                    val donutThickness = radiusPx * 0.55f
+
+                    // Calculate distance from center
+                    val dx = tapOffset.x - center.x
+                    val dy = tapOffset.y - center.y
+                    val distance = sqrt(dx * dx + dy * dy)
+
+                    // Check if tap is within donut ring
+                    val innerRadius = radiusPx - donutThickness / 2f
+                    val outerRadius = radiusPx + donutThickness / 2f + 6.dp.toPx() // Include highlight area
+
+                    if (distance >= innerRadius && distance <= outerRadius) {
+                        // Calculate angle of tap (in degrees, 0 = right, going clockwise)
+                        var angle = atan2(dy, dx) * (180f / PI.toFloat())
+                        // Normalize to 0-360
+                        if (angle < 0) angle += 360f
+
+                        // Find which slice was tapped
+                        for (slice in slices) {
+                            var startAngle = slice.startAngle
+                            var endAngle = startAngle + slice.sweepAngle
+
+                            // Normalize angles to 0-360
+                            while (startAngle < 0) startAngle += 360f
+                            while (endAngle < 0) endAngle += 360f
+
+                            // Check if angle is within this slice
+                            val isInSlice = if (startAngle <= endAngle) {
+                                angle >= startAngle && angle <= endAngle
+                            } else {
+                                // Slice wraps around 360
+                                angle >= startAngle || angle <= endAngle
+                            }
+
+                            if (isInSlice) {
+                                val newSelection = if (slice.category.category == selectedCategory) null else slice.category.category
+                                onCategorySelected(newSelection)
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            .drawBehind {
+                val width = size.width
+                val height = size.height
+                val center = Offset(width / 2f, height / 2f)
+                // Slightly smaller donut to make room for larger labels
+                val radiusPx = size.minDimension / 4.2f
+                val donutThickness = radiusPx * 0.55f // Thicker stroke = smaller inner circle
+
+                // --- DRAW DONUT ---
+                slices.forEach { slice ->
+                    val isSelected = slice.category.category == selectedCategory
+                    // Slightly larger highlight when selected
+                    val stroke = if (isSelected) donutThickness + 6.dp.toPx() else donutThickness
+
+                    drawArc(
+                        color = slice.color,
+                        startAngle = slice.startAngle,
+                        sweepAngle = slice.sweepAngle,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
+                        size = androidx.compose.ui.geometry.Size(radiusPx * 2, radiusPx * 2),
+                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                    )
+
+                    // Draw white divider
+                    val endAngleRad = (slice.startAngle + slice.sweepAngle) * (PI / 180).toFloat()
+                    val lineStart = Offset(
+                        center.x + (radiusPx - stroke / 2) * cos(endAngleRad),
+                        center.y + (radiusPx - stroke / 2) * sin(endAngleRad)
+                    )
+                    val lineEnd = Offset(
+                        center.x + (radiusPx + stroke / 2) * cos(endAngleRad),
+                        center.y + (radiusPx + stroke / 2) * sin(endAngleRad)
+                    )
+
+                    drawLine(
+                        color = Color.White,
+                        start = lineStart,
+                        end = lineEnd,
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+            }
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+
+        // Calculate the donut position - match the drawing radius
+        val donutRadius = minOf(width, height) / 4.2f
+
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        
+        layout(width, height) {
+            val leftItems = mutableListOf<Pair<Int, ChartSliceData>>()
+            val rightItems = mutableListOf<Pair<Int, ChartSliceData>>()
+            
+            slices.forEachIndexed { index, slice ->
+                var mid = slice.startAngle + slice.sweepAngle / 2
+                while (mid < 0) mid += 360
+                while (mid >= 360) mid -= 360
+                if (mid > 90 && mid < 270) leftItems.add(index to slice) else rightItems.add(index to slice)
+            }
+            
+             fun getProjectedY(slice: ChartSliceData): Float {
+                 val mid = slice.startAngle + slice.sweepAngle / 2
+                 val rad = mid * (Math.PI / 180).toFloat()
+                 return height / 2f + sin(rad) * donutRadius
+             }
+             leftItems.sortBy { getProjectedY(it.second) }
+             rightItems.sortBy { getProjectedY(it.second) }
+             
+             // Dynamic sizing based on number of items
+             val maxItemsPerSide = maxOf(leftItems.size, rightItems.size)
+             val verticalSpacing = when {
+                 maxItemsPerSide <= 2 -> 6
+                 maxItemsPerSide <= 3 -> 3
+                 maxItemsPerSide <= 4 -> 1
+                 else -> 0
+             }
+
+             // Layout Left - position labels at left edge of screen, left-aligned
+             val leftMeasuredHeights = leftItems.map { placeables[it.first].height }
+             val totalLeftHeight = leftMeasuredHeights.sum() + (leftItems.size - 1).coerceAtLeast(0) * verticalSpacing
+             var yCursorLeft = (height - totalLeftHeight) / 2
+             if (yCursorLeft < 0) yCursorLeft = 0
+             
+             leftItems.forEach { (index, _) ->
+                 val p = placeables[index]
+                 // Position left labels at left edge of screen
+                 p.place(0, yCursorLeft)
+                 yCursorLeft += p.height + verticalSpacing
+             }
+             
+             // Layout Right - position labels at right edge of screen, right-aligned
+             val rightMeasuredHeights = rightItems.map { placeables[it.first].height }
+             val totalRightHeight = rightMeasuredHeights.sum() + (rightItems.size - 1).coerceAtLeast(0) * verticalSpacing
+             var yCursorRight = (height - totalRightHeight) / 2
+             if (yCursorRight < 0) yCursorRight = 0
+             
+             rightItems.forEach { (index, _) ->
+                 val p = placeables[index]
+                 // Position right labels at right edge of screen
+                 p.place(width - p.width, yCursorRight)
+                 yCursorRight += p.height + verticalSpacing
+             }
+         }
+    }
+}
+
+@Composable
+fun ChartLabelItem(
+    slice: ChartSliceData,
+    onClick: () -> Unit
+) {
+    // Left-side labels are left-aligned, right-side labels are right-aligned
+    val horizontalAlignment = if (slice.isLeftSide) Alignment.Start else Alignment.End
+    val textAlign = if (slice.isLeftSide) TextAlign.Start else TextAlign.End
+
+    // Increased fixed sizing - designed to fit long category names without overlapping donut
+    val iconSize = 14.dp
+    val fontSize = 11.sp
+    val nameFontSize = 10.sp
+    val horizontalPadding = 6.dp
+
+    Column(
+        horizontalAlignment = horizontalAlignment,
+        modifier = Modifier
+            .widthIn(max = 85.dp)
+            .clickable { onClick() }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(slice.color.copy(alpha = 0.12f))
+                .padding(horizontal = horizontalPadding, vertical = 3.dp)
+        ) {
+             if (slice.icon != null) {
+                Icon(
+                    painter = painterResource(id = slice.icon),
+                    contentDescription = null,
+                    tint = slice.color,
+                    modifier = Modifier.size(iconSize)
+                )
+             } else {
+                 Text(slice.emoji, fontSize = fontSize)
+             }
+             Spacer(modifier = Modifier.width(3.dp))
+             Text(
+                 "${slice.percentage}%",
+                 fontSize = fontSize,
+                 fontWeight = FontWeight.Bold,
+                 color = slice.color
+             )
+        }
+        
+        Text(
+            text = getCategoryById(slice.category.category).name,
+            fontSize = nameFontSize,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            textAlign = textAlign,
+            modifier = Modifier.padding(horizontal = 2.dp),
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+@Composable
+fun CategoryBreakdownItem(
+    category: CategoryTotal,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    showDivider: Boolean = true
+) {
     // Use shared helper
-    val catInfo = com.chulo.kaching.compose_demo.getCategoryById(category.category)
-    val emoji = catInfo.emoji
+    val catInfo = getCategoryById(category.category)
     val categoryColor = catInfo.color
     val categoryName = catInfo.name
     val iconResId = catInfo.iconResId
-    // Local lookdup logic removed in favor of shared helper above
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = BackgroundCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    // Check if this is the undefined category
+    val isUndefinedCategory = category.category.equals("undefined", ignoreCase = true) ||
+                               category.category.equals("general", ignoreCase = true)
+
+    // Highlight Logic: Border if selected, transparent otherwise
+    val borderStroke = if (isSelected) BorderStroke(1.5.dp, Primary) else null
+    val shape = RoundedCornerShape(12.dp)
+
+    Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .then(if (!isUndefinedCategory) Modifier.clickable { onClick() } else Modifier)
+                .then(if (isSelected) Modifier.border(borderStroke!!, shape) else Modifier)
+                .padding(vertical = 10.dp, horizontal = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left: Emoji/Icon + Category Info
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Icon Box
+                // Icon Box - slightly larger
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(42.dp)
+                        .clip(CircleShape)
                         .background(categoryColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (iconResId != null) {
-                        Icon(
-                            painter = painterResource(id = iconResId),
-                            contentDescription = null,
-                            tint = categoryColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    } else {
-                        Text(emoji, fontSize = 20.sp)
-                    }
-                }
-                
-                Spacer(modifier = Modifier.width(12.dp))
-                
-                Column {
-                    Text(
-                        text = categoryName,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
-                        fontSize = 15.sp
+                    Icon(
+                        painter = painterResource(id = iconResId),
+                        contentDescription = null,
+                        tint = categoryColor,
+                        modifier = Modifier.size(22.dp)
                     )
-                    val percentage = if (totalSpending > 0) (category.total.toFloat() / totalSpending * 100).toInt() else 0
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Text(
+                    text = categoryName,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) Primary else TextPrimary,
+                    fontSize = 16.sp
+                )
+            }
+
+            // Right: Amount + Arrow (no arrow for Undefined category)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatCurrency(category.total),
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    fontSize = 16.sp
+                )
+
+                // Only show arrow for non-undefined categories
+                if (!isUndefinedCategory) {
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Text(
-                        text = "$percentage% • ${category.count} transactions",
-                        fontSize = 12.sp,
-                        color = TextSecondary
+                        text = ">",
+                        fontSize = 16.sp,
+                        color = TextSecondary,
+                        fontWeight = FontWeight.Light
                     )
                 }
             }
-            
-            // Right: Amount only
-            Text(
-                text = formatCurrency(category.total),
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                fontSize = 16.sp
+        }
+
+        // Horizontal Line Separator - directly attached, no margin
+        if (showDivider) {
+            HorizontalDivider(
+                color = Color(0xFFE8E8E8),
+                thickness = 1.dp
             )
         }
     }
@@ -1193,37 +1614,237 @@ fun EmptyBreakdownState() {
     }
 }
 
-// ============== ADD CATEGORY BUTTON ==============
+// ============== BUDGET OVERVIEW CARD ==============
 @Composable
-fun DynamicLegend(categoryTotals: List<CategoryTotal>) {
-    // Show top 6 categories in legend
-    val topCategories = categoryTotals.take(6)
-    
-    // Rows of 3 items
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        val chunks = topCategories.chunked(3)
-        chunks.forEach { rowItems ->
-             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+fun BudgetOverviewCard(
+    categoryTotals: List<CategoryTotal>,
+    budgets: List<com.chulo.kaching.data.Budget>,
+    onCategoryClick: (String) -> Unit
+) {
+    // Filter out undefined category from budgets
+    val validBudgets = budgets.filter {
+        it.categoryId != "undefined" && it.categoryId != "general"
+    }
+    val budgetedCategoryIds = validBudgets.map { it.categoryId }.toSet()
+
+    // Categories with spending but no budget (excluding undefined)
+    val unbudgetedCategories = categoryTotals.filter {
+        it.category !in budgetedCategoryIds && it.category != "undefined" && it.category != "general" 
+    }
+
+    // Create budgeted items from actual database budgets (excluding undefined)
+    val budgetedItems = validBudgets.map { budget ->
+        Triple(
+            budget.categoryId,
+            budget.monthlyBudget,
+            categoryTotals.find { it.category == budget.categoryId }?.total ?: 0L
+        )
+    }
+
+    if (budgetedItems.isEmpty() && unbudgetedCategories.isEmpty()) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = BackgroundCard),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                rowItems.forEachIndexed { index, item ->
-                    // Lookup category dynamically for color match
-                    val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
-                        it.name.equals(item.category, ignoreCase = true) 
+                Text("💰", fontSize = 44.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "No budgets set yet",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Click on a category to set a budget",
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
+            }
+        }
+        return
+    }
+
+    val lazyListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val totalItems = budgetedItems.size + unbudgetedCategories.size
+
+    Column {
+        // Header with arrow button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            if (totalItems > 1) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFFE5F1))
+                        .clickable {
+                            scope.launch {
+                                val currentIndex = lazyListState.firstVisibleItemIndex
+                                val nextIndex = if (currentIndex < totalItems - 1) currentIndex + 1 else 0
+                                lazyListState.animateScrollToItem(nextIndex)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Next Budget",
+                        tint = Color(0xFFE91E63),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LazyRow(
+            state = lazyListState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // First show budgeted items
+            items(budgetedItems) { (categoryId, budget, spent) ->
+                BudgetItemCard(
+                    categoryId = categoryId,
+                    budget = budget,
+                    spent = spent,
+                    onClick = { onCategoryClick(categoryId) }
+                )
+            }
+
+            // Then show unbudgeted items with "Create Budget" design
+            items(unbudgetedCategories) { categoryTotal ->
+                CreateBudgetItemCard(
+                    categoryId = categoryTotal.category,
+                    spent = categoryTotal.total,
+                    onClick = { onCategoryClick(categoryTotal.category) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CreateBudgetItemCard(
+    categoryId: String,
+    spent: Long,
+    onClick: () -> Unit
+) {
+    val catInfo = getCategoryById(categoryId)
+    val categoryColor = catInfo.color
+
+    Card(
+        modifier = Modifier
+            .width(160.dp)
+            .height(220.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = BackgroundCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Color(0xFFF0F0F0))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top
+            ) {
+                // Category Name
+                Text(
+                    text = catInfo.name,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Empty/Placeholder Progress Ring
+                Box(
+                    modifier = Modifier.size(85.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Canvas(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        drawArc(
+                            color = Color(0xFFF5F5F5),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 12.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        )
                     }
-                    val color = try {
-                        if (cat != null) android.graphics.Color.parseColor(cat.colorHex) 
-                        else android.graphics.Color.GRAY
-                    } catch (e: Exception) { android.graphics.Color.GRAY }
-                    
-                    LegendItem(color = Color(color), label = item.category)
-                    
-                    if (index < rowItems.size - 1) Spacer(modifier = Modifier.width(16.dp))
+
+                    // Category Icon (Gray/Muted)
+                    Icon(
+                        painter = painterResource(id = catInfo.iconResId),
+                        contentDescription = null,
+                        tint = Color.LightGray,
+                        modifier = Modifier.size(35.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Spending Info
+                Text(
+                    text = "No budget set",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary
+                )
+            }
+            
+            // "Set now ->" Footer
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFFFE5F1)) // Light pink background
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Set now",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE91E63) // Pink color
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color(0xFFE91E63),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -1231,59 +1852,112 @@ fun DynamicLegend(categoryTotals: List<CategoryTotal>) {
 }
 
 @Composable
-fun LegendItem(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
+fun BudgetItemCard(
+    categoryId: String,
+    budget: Long,
+    spent: Long,
+    onClick: () -> Unit
+) {
+    val catInfo = getCategoryById(categoryId)
+    val progress = (spent.toFloat() / budget).coerceIn(0f, 1f)
+    val remaining = (budget - spent).coerceAtLeast(0L)
+    val isOverBudget = spent > budget
+    val categoryColor = catInfo.color
+
+    Card(
+        modifier = Modifier
+            .width(160.dp)
+            .height(220.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = BackgroundCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Color(0xFFF0F0F0))
+    ) {
+        Column(
             modifier = Modifier
-                .size(10.dp) // Slightly larger dot
-                .clip(CircleShape)
-                .background(color)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label, 
-            fontSize = 13.sp, // Increased from 11.sp
-            fontWeight = FontWeight.Bold,
-            color = TextHint
-        )
+                .fillMaxSize()
+                .padding(top = 16.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
+        ) {
+            // Category Name
+            Text(
+                text = catInfo.name,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Progress Ring with Icon
+            Box(
+                modifier = Modifier.size(85.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Gray background circle
+                    drawArc(
+                        color = Color(0xFFF5F5F5),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 12.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    )
+                    // Progress arc
+                    drawArc(
+                        color = if (isOverBudget) Expense else categoryColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 12.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    )
+                }
+
+                // Category Icon
+                Icon(
+                    painter = painterResource(id = catInfo.iconResId),
+                    contentDescription = null,
+                    tint = if (isOverBudget) Expense else categoryColor,
+                    modifier = Modifier.size(35.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Remaining/Over Budget Info
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (isOverBudget) "Over Budget" else "Remaining",
+                    fontSize = 16.sp,
+                    color = if (isOverBudget) Expense else TextSecondary
+                )
+                Text(
+                    text = if (isOverBudget) formatCurrency(spent - budget) else formatCurrency(remaining),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isOverBudget) Expense else categoryColor
+                )
+            }
+        }
     }
 }
 
 // ============== HELPER FUNCTIONS ==============
-// Local helpers removed to prefer shared CategoryHelper
-// Use com.chulo.kaching.compose_demo.getCategoryById instead
-
-
 
 fun formatCurrency(amount: Long): String {
-    val formatter = java.text.DecimalFormat("#,###")
+    val formatter = DecimalFormat("#,###")
     return "${formatter.format(amount)}đ"
-}
-
-// Helper for Custom Week Range (Standard ISO-like but clipped to Year maybe?)
-// User requested "Week 1 starts Jan 1".
-// But UI is Mon-Sun.
-// We'll return the standard week range for that Week Number.
-fun getCustomWeekRange(year: Int, weekOfYear: Int): Pair<Long, Long> {
-    val cal = Calendar.getInstance()
-    cal.set(Calendar.YEAR, year)
-    cal.set(Calendar.WEEK_OF_YEAR, weekOfYear)
-    cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-    cal.set(Calendar.HOUR_OF_DAY, 0)
-    cal.set(Calendar.MINUTE, 0)
-    cal.set(Calendar.SECOND, 0)
-    cal.set(Calendar.MILLISECOND, 0)
-    
-    val startMillis = cal.timeInMillis
-    
-    cal.add(Calendar.DAY_OF_YEAR, 6)
-    cal.set(Calendar.HOUR_OF_DAY, 23)
-    cal.set(Calendar.MINUTE, 59)
-    cal.set(Calendar.SECOND, 59)
-    cal.set(Calendar.MILLISECOND, 999)
-    
-    val endMillis = cal.timeInMillis
-    
-    return startMillis to endMillis
 }
 

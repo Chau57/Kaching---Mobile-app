@@ -56,18 +56,17 @@ object OCREngine {
         val amount = extractAmount(extractedText)
         if (amount == null || amount == 0L) return null
         
-        val content = extractMerchant(extractedText) ?: "Receipt Scan"
-        
-        // Use AI classification (Offline/TFLite priority)
+        // Use AI classification for category (Offline/TFLite priority)
         val classification = classifier.classifyTransaction(
-            text = "$content $extractedText", // Context helps
+            text = "Bill $extractedText", // Context helps
             preferOnline = false,
             allowGemini = true // Apps usually have internet, receipts trigger manually
         )
-        
+
+        // Fixed description "Bill", category from AI classification
         return Transaction(
             amount = amount,
-            content = content,
+            content = "Bill",
             category = classification.categoryName,
             source = TransactionSource.OCR,
             rawBody = extractedText,
