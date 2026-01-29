@@ -1,6 +1,7 @@
 package com.chulo.kaching.compose_demo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,11 +53,13 @@ fun DashboardScreen(
     income: Long,
     expense: Long,
     transactions: List<DashboardTransaction>,
+    uncategorizedCount: Int = 0,
     onSeeAllClick: () -> Unit = {},
     onTransactionClick: (DashboardTransaction) -> Unit = {},
     onBalanceCardClick: () -> Unit = {},
     onIncomeCardClick: () -> Unit = {},
-    onExpenseCardClick: () -> Unit = {}
+    onExpenseCardClick: () -> Unit = {},
+    onUncategorizedClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -75,6 +78,7 @@ fun DashboardScreen(
             item {
                 BalanceCard(balance, onClick = onBalanceCardClick)
             }
+            
             item {
                 IncomeExpenseRow(
                     income = income,
@@ -82,6 +86,16 @@ fun DashboardScreen(
                     onIncomeClick = onIncomeCardClick,
                     onExpenseClick = onExpenseCardClick
                 )
+            }
+            
+            // Uncategorized Transactions Alert (Moved below Income/Expense)
+            if (uncategorizedCount > 0) {
+                item {
+                    UncategorizedAlertBanner(
+                        count = uncategorizedCount,
+                        onClick = onUncategorizedClick
+                    )
+                }
             }
             item {
                 Row(
@@ -192,75 +206,121 @@ fun HeaderSection() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BalanceCard(balance: Long, onClick: () -> Unit = {}) {
-    val gradientInfo = Brush.horizontalGradient(
-        colors = listOf(GradientStart, GradientEnd)
+    // 1. Premium Gradient: Deep Emerald to Teal
+    val gradientColors = listOf(
+        Color(0xFF0F9D58), // Google Green
+        Color(0xFF00796B)  // Dark Teal
     )
+    
     val formattedBalance = java.text.NumberFormat.getNumberInstance(java.util.Locale.US).format(balance)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp), // Slightly taller
-        shape = RoundedCornerShape(28.dp), // Softer corners
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+            .height(210.dp),
+        shape = RoundedCornerShape(26.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent), // Use Box for gradient
         onClick = onClick
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(gradientInfo)
-                .padding(24.dp)
+                .background(Brush.linearGradient(gradientColors))
         ) {
+            // Decorative Circles for "Glass" effect
+            Box(
+                modifier = Modifier
+                    .offset(x = 200.dp, y = (-50).dp)
+                    .size(250.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.1f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-50).dp, y = 50.dp)
+                    .size(150.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.05f))
+            )
+
             Column(
-                modifier = Modifier.align(Alignment.CenterStart)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "TOTAL BALANCE",
-                    color = TextCard.copy(alpha = 0.9f),
-                    style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 1.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "$formattedBalance" + "đ", // Updated dummy value
-                    color = TextCard,
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                // Change Badge Simulation
+                // Top Row: Label + Currency Badge
                 Row(
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(TextPrimary.copy(alpha = 0.2f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    Column {
+                        Text(
+                            text = "TOTAL BALANCE",
+                            color = Color.White.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.2.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "My Wallet",
+                            color = Color.White.copy(alpha = 0.6f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    
+                    Surface(
+                        color = Color.White.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
                     ) {
                         Text(
-                            text = "↗ 2.4%",
-                            color = TextCard,
+                            text = "VND",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
-            }
-            
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(12.dp)),
-                color = Color.White.copy(alpha = 0.2f)
-            ) {
+
+                // Middle: Big Balance
                 Text(
-                    text = "VND",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = "$formattedBalance",
+                    color = Color.White,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = Color.Black.copy(alpha = 0.1f),
+                            blurRadius = 10f
+                        )
+                    ),
+                    modifier = Modifier.padding(vertical = 8.dp)
                 )
+
+                // Bottom: Action / Info
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_cat_balance_adjustment), // Or a wallet icon
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Tap to manage wallets",
+                        color = Color.White.copy(alpha = 0.9f), // Increased visibility
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }
@@ -283,7 +343,8 @@ fun IncomeExpenseRow(
             title = "Income",
             amount = formatter.format(income) + "đ",
             icon = Icons.Default.ArrowUpward,
-            iconColor = LegacyIncome,
+            iconColor = Color(0xFF4CAF50), // Green for Up/Income
+            backgroundColor = Color(0xFFE8F5E9),
             modifier = Modifier.weight(1f),
             onClick = onIncomeClick
         )
@@ -291,7 +352,8 @@ fun IncomeExpenseRow(
             title = "Expense",
             amount = formatter.format(expense) + "đ",
             icon = Icons.Default.ArrowDownward,
-            iconColor = LegacyExpense,
+            iconColor = Color(0xFFFF5252), // Red for Down/Expense
+            backgroundColor = Color(0xFFFFEBEE),
             modifier = Modifier.weight(1f),
             onClick = onExpenseClick
         )
@@ -305,43 +367,56 @@ fun FinanceInfoCard(
     amount: String,
     icon: ImageVector,
     iconColor: Color,
+    backgroundColor: Color = Color.White,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), // Slightly higher pop
         onClick = onClick
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth()
         ) {
+            // Icon Bubble
             Box(
                 modifier = Modifier
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(iconColor.copy(alpha = 0.1f))
-                    .padding(8.dp)
+                    .background(backgroundColor),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                style = MaterialTheme.typography.labelLarge, // Uppercase-ish or bold label
+                color = TextSecondary,
+                fontWeight = FontWeight.Medium
             )
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
             Text(
                 text = amount,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }
@@ -359,3 +434,48 @@ fun getDummyTransactions() = listOf(
     DashboardTransaction(title = "Gym Membership", amount = "450,000đ", date = "18 Jan 2024", emoji = "💪", color = Mint, isExpense = true),
     DashboardTransaction(title = "Freelance Work", amount = "300,000đ", date = "15 Jan 2024", emoji = "💻", color = Lavender, isExpense = false),
 )
+
+@Composable
+fun UncategorizedAlertBanner(
+    count: Int,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)), // Light Orange
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(12.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFFB74D)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⚠️", fontSize = 16.sp)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "You have $count uncategorized transactions",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFE65100),
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "Tap to categorize now",
+                    color = Color(0xFFEF6C00),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}

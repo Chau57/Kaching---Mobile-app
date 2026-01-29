@@ -76,7 +76,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Income Sources", 
                 android.graphics.Color.parseColor("#E8F5E9"),
-                listOf("debt", "business", "profit", "bonus", "allowance", "salary", "income").map { getCategory(it) }
+                listOf("debt_collect", "business", "profit", "bonus", "subsidy", "salary", "investment_income").map { getCategory(it) }
             ))
         }
 

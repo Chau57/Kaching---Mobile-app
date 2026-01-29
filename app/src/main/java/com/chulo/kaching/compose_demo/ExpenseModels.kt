@@ -46,13 +46,16 @@ val investmentCategories = listOf(
 )
 
 // All expense categories
-val expenseCategories = dailyExpenseCategories + incidentalCategories + fixedCategories + 
+val expenseCategories = dailyExpenseCategories + incidentalCategories + fixedCategories + investmentCategories +
     listOf(
         CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E))
     )
 
 // Keep old constant name for compatibility
 val defaultCategories = expenseCategories
+
+// Standalone Category for Balance Adjustment (Not in lists)
+val BalanceAdjustmentCategory = CategoryItem("balance_adjustment", "Balance Adjustment", R.drawable.ic_cat_balance_adjustment, Color(0xFF6200EA))
 
 // ========== INCOME CATEGORIES ==========
 val incomeCategories = listOf(
@@ -62,6 +65,7 @@ val incomeCategories = listOf(
     CategoryItem("bonus", "Bonus", R.drawable.ic_cat_bonus, Color(0xFFFFD54F)),
     CategoryItem("subsidy", "Subsidy", R.drawable.ic_cat_subsidy, Color(0xFF4DB6AC)),
     CategoryItem("salary", "Salary", R.drawable.ic_cat_salary, Color(0xFF9575CD)),
+    CategoryItem("investment_income", "Invest", R.drawable.ic_cat_invest, Color(0xFF26A69A)),
     CategoryItem("undefined", "Undefined", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
 )
 

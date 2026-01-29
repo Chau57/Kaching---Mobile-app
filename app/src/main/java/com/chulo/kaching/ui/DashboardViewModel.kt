@@ -7,7 +7,9 @@ import com.chulo.kaching.data.Transaction
 import com.chulo.kaching.data.TransactionRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel for Dashboard Fragment.
@@ -35,6 +37,37 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
 
     val digitalBalance: StateFlow<Long> = repository.getWalletBalance(com.chulo.kaching.data.WalletType.DIGITAL)
         .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
+
+    val uncategorizedCount: StateFlow<Int> = repository.allTransactions
+        .map { list -> 
+            list.count { 
+                it.category.equals("Undefined", ignoreCase = true) || 
+                it.category.equals("General", ignoreCase = true) 
+            } 
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+        
+    fun adjustBalance(type: com.chulo.kaching.data.WalletType, newBalance: Long) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val currentBalance = if (type == com.chulo.kaching.data.WalletType.DIGITAL) digitalBalance.value else cashBalance.value
+            val diff = newBalance - currentBalance
+            if (diff != 0L) {
+                val isExpense = diff < 0
+                val amount = kotlin.math.abs(diff)
+                val transaction = Transaction(
+                    id = 0,
+                    amount = amount,
+                    category = "balance_adjustment",
+                    content = "Manual Correction",
+                    source = com.chulo.kaching.data.TransactionSource.MANUAL,
+                    isExpense = isExpense,
+                    timestamp = System.currentTimeMillis(),
+                    walletType = type
+                )
+                repository.insert(transaction)
+            }
+        }
+    }
 }
 
 /**

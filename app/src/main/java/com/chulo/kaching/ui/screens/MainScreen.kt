@@ -103,9 +103,6 @@ fun MainScreen() {
         ) {
             composable("dashboard") {
                 DashboardScreenWithViewModel(
-                    onNavigateToWallet = { type ->
-                        navController.navigate("wallet_details/${type.name}")
-                    },
                     onNavigateToAllTransactions = {
                         navController.navigate("transactions") {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -114,7 +111,18 @@ fun MainScreen() {
                             launchSingleTop = true
                             restoreState = true
                         }
+                    },
+                    onNavigateToUndefined = {
+                        navController.navigate("undefined_transactions")
                     }
+                )
+            }
+            
+            composable("undefined_transactions") {
+                val app = context.applicationContext as KachingApplication
+                UndefinedTransactionsScreen(
+                    onBack = { navController.popBackStack() },
+                    repository = app.repository
                 )
             }
             
@@ -145,19 +153,7 @@ fun MainScreen() {
                 SettingsScreen()
             }
             
-            composable(
-                route = "wallet_details/{type}",
-                arguments = listOf(androidx.navigation.navArgument("type") { type = androidx.navigation.NavType.StringType })
-            ) { backStackEntry ->
-                val typeStr = backStackEntry.arguments?.getString("type") ?: "CASH"
-                val type = try { WalletType.valueOf(typeStr) } catch(e: Exception) { WalletType.CASH }
-                WalletDetailsScreen(
-                    walletType = type,
-                    onBack = { navController.popBackStack() },
-                    onEditBalance = {} 
-                )
-            }
-            
+
             // Keeping smart_add just in case existing logic jumps here, though navigation button doesn't use it
             composable("smart_add") {
                 SmartAddScreen(
@@ -391,8 +387,8 @@ fun AllTransactionsScreenWrapper(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreenWithViewModel(
-    onNavigateToWallet: (WalletType) -> Unit,
-    onNavigateToAllTransactions: () -> Unit
+    onNavigateToAllTransactions: () -> Unit,
+    onNavigateToUndefined: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
@@ -407,6 +403,7 @@ fun DashboardScreenWithViewModel(
     val spending by viewModel.monthlySpending.collectAsState()
     val income by viewModel.monthlyIncome.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
+    val uncategorizedCount by viewModel.uncategorizedCount.collectAsState()
     
     val uiTransactions = recentTransactions.map { it.toDashboardTransaction() }
 
@@ -418,6 +415,7 @@ fun DashboardScreenWithViewModel(
         income = income,
         expense = spending,
         transactions = uiTransactions,
+        uncategorizedCount = uncategorizedCount,
         onSeeAllClick = onNavigateToAllTransactions,
         onTransactionClick = { transaction ->
             val intent = Intent(context, AddExpenseActivity::class.java).apply {
@@ -433,7 +431,8 @@ fun DashboardScreenWithViewModel(
         },
         onBalanceCardClick = { showWalletsSheet = true },
         onIncomeCardClick = { },
-        onExpenseCardClick = { }
+        onExpenseCardClick = { },
+        onUncategorizedClick = onNavigateToUndefined
     )
     
     if (showWalletsSheet) {
@@ -442,21 +441,11 @@ fun DashboardScreenWithViewModel(
             cashWalletBalance = cashBalance,
             sheetState = sheetState,
             onDismiss = { showWalletsSheet = false },
-            onDigitalWalletClick = {
-                showWalletsSheet = false
-                onNavigateToWallet(WalletType.DIGITAL)
-            },
-            onCashWalletClick = {
-                showWalletsSheet = false
-                onNavigateToWallet(WalletType.CASH)
-            },
-            onDigitalWalletEdit = {
-                showWalletsSheet = false
-                onNavigateToWallet(WalletType.DIGITAL)
-            },
-            onCashWalletEdit = {
-                showWalletsSheet = false
-                onNavigateToWallet(WalletType.CASH)
+            onDigitalWalletClick = { /* No longer navigates */ },
+            onCashWalletClick = { /* No longer navigates */ },
+            onBalanceChange = { walletId, newBalance ->
+                val type = if (walletId == "digital") WalletType.DIGITAL else WalletType.CASH
+                viewModel.adjustBalance(type, newBalance)
             }
         )
     }
@@ -467,21 +456,17 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
     val amountStr = "${formatter.format(this.amount)}đ"
     val dateStr = SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.getDefault()).format(Date(this.timestamp))
     
-    val matchedCategory = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
-        it.name.equals(this.category, ignoreCase = true) 
-    }
-    
-    val color = if (matchedCategory != null) {
-        try {
-            Color(android.graphics.Color.parseColor(matchedCategory.colorHex))
-        } catch (e: Exception) {
-            if (this.isExpense) Expense else LegacyIncome
-        }
+    val matchedCategoryInfo = if (this.category.equals("Balance Adjustment", ignoreCase = true)) {
+        com.chulo.kaching.compose_demo.getCategoryById("balance_adjustment")
     } else {
-        if (this.isExpense) Expense else LegacyIncome
+        // Try to find in helper by name first, then fallback to adapter default
+        val helperCategory = com.chulo.kaching.compose_demo.allCategories.values.find { it.name.equals(this.category, ignoreCase = true) }
+        helperCategory
     }
     
-    val emoji = matchedCategory?.emoji ?: "📝"
+    val color = matchedCategoryInfo?.color ?: if (this.isExpense) Expense else LegacyIncome
+    
+    val emoji = matchedCategoryInfo?.emoji ?: "📝"
     
     return DashboardTransaction(
         id = this.id,
@@ -493,7 +478,7 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         color = color,
         isExpense = this.isExpense,
         content = this.content,
-        category = this.category,
+        category = matchedCategoryInfo?.id ?: this.category,
         timestamp = this.timestamp,
         walletType = this.walletType
     )
