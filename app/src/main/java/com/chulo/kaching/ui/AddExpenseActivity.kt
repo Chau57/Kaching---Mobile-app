@@ -123,7 +123,11 @@ class AddExpenseActivity : AppCompatActivity() {
                     isAIEnabled = categoryClassifier.isGeminiConfigured() || categoryClassifier.isTFLiteModelReady(),
                     initialEditData = editData,
                     externalSelectedCategory = externalCategory,
-                    classificationResult = classificationResult // Pass current result to Compose UI
+                    classificationResult = classificationResult, // Pass current result to Compose UI
+                    onCurrentCategoryChanged = { categoryItem ->
+                        // Sync state back to Activity so re-selection in Picker works correctly
+                        selectedCategoryFromPicker.value = categoryItem
+                    }
                 )
             }
         }
@@ -193,6 +197,10 @@ class AddExpenseActivity : AppCompatActivity() {
             "bonus" -> "bonus"
             "business" -> "business"
             "invest", "investment" -> "invest"
+            "debt", "repayment", "debt collection" -> "debt_collect"
+            "subsidy", "allowance" -> "subsidy"
+            "profit", "interest" -> "profit"
+            "balance adjustment", "balance_adjustment" -> "balance_adjustment"
             // Ensure fallback is "undefined" which exists in the Screen
             else -> "undefined"
         }
@@ -254,7 +262,11 @@ class AddExpenseActivity : AppCompatActivity() {
     ) {
         // Determine final category for recording
         val finalCategoryIdForRecording = suggestedCategoryId ?: categoryId
-        val finalCategoryName = CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == finalCategoryIdForRecording }?.name ?: "General"
+        val finalCategoryName = if (finalCategoryIdForRecording == "balance_adjustment") {
+            "Balance Adjustment"
+        } else {
+            CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == finalCategoryIdForRecording }?.name ?: "General"
+        }
 
         // Record classification for training if description provided
         if (note.isNotBlank()) {

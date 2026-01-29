@@ -49,10 +49,11 @@ fun ManageWalletsBottomSheet(
     onDismiss: () -> Unit,
     onDigitalWalletClick: () -> Unit,
     onCashWalletClick: () -> Unit,
-    onDigitalWalletEdit: () -> Unit,
-    onCashWalletEdit: () -> Unit,
+    onBalanceChange: (String, Long) -> Unit, // type (digital/cash), newBalance
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 ) {
+    var showEditDialog by remember { mutableStateOf<WalletInfo?>(null) }
+
     val digitalWallet = WalletInfo(
         id = "digital",
         name = "Digital Wallet",
@@ -70,6 +71,18 @@ fun ManageWalletsBottomSheet(
         iconBackgroundColor = Color(0xFFFFB300), // Amber
         balance = cashWalletBalance
     )
+
+    if (showEditDialog != null) {
+        BalanceAdjustmentDialog(
+            walletName = showEditDialog!!.name,
+            currentBalance = showEditDialog!!.balance,
+            onDismiss = { showEditDialog = null },
+            onConfirm = { newBalance ->
+                onBalanceChange(showEditDialog!!.id, newBalance)
+                showEditDialog = null
+            }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,21 +111,64 @@ fun ManageWalletsBottomSheet(
                 // Digital Wallet Card
                 WalletCard(
                     wallet = digitalWallet,
-                    onClick = onDigitalWalletClick,
-                    onEdit = onDigitalWalletEdit
+                    onClick = { showEditDialog = digitalWallet },
+                    onEdit = { showEditDialog = digitalWallet }
                 )
                 
                 // Cash Wallet Card
                 WalletCard(
                     wallet = cashWallet,
-                    onClick = onCashWalletClick,
-                    onEdit = onCashWalletEdit
+                    onClick = { showEditDialog = cashWallet },
+                    onEdit = { showEditDialog = cashWallet }
                 )
             }
             
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+@Composable
+fun BalanceAdjustmentDialog(
+    walletName: String,
+    currentBalance: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit
+) {
+    var text by remember { mutableStateOf(currentBalance.toString()) }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set Balance for $walletName") },
+        text = {
+            Column {
+                Text("Enter the actual current balance. An adjustment transaction will be created.", fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.all { c -> c.isDigit() || c == '-' }) text = it },
+                    label = { Text("Balance") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = text.toLongOrNull()
+                if (value != null) {
+                    onConfirm(value)
+                }
+            }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

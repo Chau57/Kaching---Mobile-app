@@ -67,13 +67,14 @@ class CategoryGridAdapter(
             Category("study", "Study", "📚", "#29B6F6", com.chulo.kaching.R.drawable.ic_cat_book),
             
             // Income
-            Category("income", "Income", "💰", "#66BB6A", null),
+            // Income
             Category("salary", "Salary", "💼", "#9575CD", com.chulo.kaching.R.drawable.ic_cat_salary),
             Category("bonus", "Bonus", "🪙", "#FFD54F", com.chulo.kaching.R.drawable.ic_cat_bonus),
             Category("business", "Business", "📊", "#4CAF50", com.chulo.kaching.R.drawable.ic_cat_chart),
-            Category("debt", "Debt Collection", "🔁", "#FF9800", com.chulo.kaching.R.drawable.ic_cat_debt),
             Category("profit", "Profit", "🌱", "#4CAF50", com.chulo.kaching.R.drawable.ic_cat_profit),
-            Category("allowance", "Allowance", "💵", "#F48FB1", com.chulo.kaching.R.drawable.ic_cat_allowance),
+            Category("debt_collect", "Debt", "💳", "#F48FB1", com.chulo.kaching.R.drawable.ic_cat_debt),
+            Category("subsidy", "Subsidy", "💵", "#4DB6AC", com.chulo.kaching.R.drawable.ic_cat_subsidy),
+            Category("investment_income", "Invest", "📈", "#26A69A", com.chulo.kaching.R.drawable.ic_cat_invest),
             
             // Other (Undefined for uncategorized, Other for opening all categories)
             Category("undefined", "Undefined", "❓", "#9E9E9E", com.chulo.kaching.R.drawable.ic_cat_undefined),

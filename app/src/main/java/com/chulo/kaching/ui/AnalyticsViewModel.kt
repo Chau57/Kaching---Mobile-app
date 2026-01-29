@@ -26,7 +26,7 @@ class AnalyticsViewModel(private val repository: TransactionRepository) : ViewMo
     
     val categoryTotals: StateFlow<List<CategoryTotal>> = filteredTransactions.map { transactions ->
         transactions
-            .filter { it.isExpense }
+            .filter { it.isExpense && !it.category.equals("balance_adjustment", ignoreCase = true) && !it.category.equals("Balance Adjustment", ignoreCase = true) }
             .groupBy { it.category }
             .map { (category, list) ->
                 CategoryTotal(

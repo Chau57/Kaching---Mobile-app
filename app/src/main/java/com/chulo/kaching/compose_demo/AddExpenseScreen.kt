@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,7 +65,8 @@ fun AddExpenseScreen(
     initialEditData: EditTransactionData? = null,
     externalSelectedCategory: CategoryItem? = null,
     classificationResult: AIClassificationResult? = null,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onCurrentCategoryChanged: (CategoryItem) -> Unit = {}
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
     var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
@@ -102,7 +104,7 @@ fun AddExpenseScreen(
     val categories = if (isExpense) expenseCategories else incomeCategories
     
     // Default to first PRIORITY item, not just first category
-    val allCategories = expenseCategories + incomeCategories
+    val allCategories = expenseCategories + incomeCategories + listOf(BalanceAdjustmentCategory)
     val initialCategory = if (initialEditData != null) {
         allCategories.find { it.id == initialEditData.categoryId }
     } else null
@@ -129,17 +131,22 @@ fun AddExpenseScreen(
     LaunchedEffect(isExpense) {
         // Only reset category if user actively switched tabs, not on initial load
         if (hasUserSwitchedTab) {
-            selectedCategory = if (isExpense) {
+            val defaultForTab = if (isExpense) {
                 expenseCategories.find { it.id == "dining" } ?: expenseCategories.firstOrNull()
             } else {
                 incomeCategories.find { it.id == "business" } ?: incomeCategories.firstOrNull()
             }
+            selectedCategory = defaultForTab
+            defaultForTab?.let { onCurrentCategoryChanged(it) }
         }
     }
 
     LaunchedEffect(externalSelectedCategory) {
         if (externalSelectedCategory != null) {
-            selectedCategory = externalSelectedCategory
+             // Avoid loop if already same
+            if (selectedCategory?.id != externalSelectedCategory.id) {
+                selectedCategory = externalSelectedCategory
+            }
         }
     }
 
@@ -195,15 +202,33 @@ fun AddExpenseScreen(
                     
                     // Smart Add Button (Only in Add Mode)
                     if (!isEditMode) {
-                        IconButton(onClick = { showSmartAdd = true }) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_sparkle),
-                                contentDescription = "Smart Add",
-                                tint = Lavender,
-                                modifier = Modifier.size(24.dp)
-                            )
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showSmartAdd = true },
+                            color = Lavender,
+                            contentColor = Color.White
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_sparkle),
+                                    contentDescription = "Smart Add",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Smart Add",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
+
                 }
             }
         },
@@ -264,11 +289,17 @@ fun AddExpenseScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    // Expense / Income toggle
-                    TypeToggle(isExpense = isExpense, onTypeChange = { newValue ->
-                        hasUserSwitchedTab = true
-                        isExpense = newValue
-                    })
+                    val isBalanceAdjustment = selectedCategory?.id == "balance_adjustment"
+                    
+                    // Expense / Income toggle - Hidden for Balance Adjustment to prevent category reset
+                    if (!isBalanceAdjustment) {
+                        TypeToggle(isExpense = isExpense, onTypeChange = { newValue ->
+                            hasUserSwitchedTab = true
+                            isExpense = newValue
+                        })
+                    } else {
+                        // Hidden as per user request (Nothing shown)
+                    }
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
@@ -389,6 +420,7 @@ fun AddExpenseScreen(
                                     }
                                 }
                                 selectedCategory = targetCategory
+                                onCurrentCategoryChanged(targetCategory)
                             }
                          }
                     }
@@ -410,126 +442,131 @@ fun AddExpenseScreen(
                     Divider(color = Color(0xFFEEEEEE))
                     
                     Spacer(modifier = Modifier.height(16.dp))
-                    
-                    // Category Header with AI Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Category", color = TextSecondary, fontSize = 13.sp)
-                            Text("*", color = themeColor, fontSize = 13.sp)
+
+                    if (!isBalanceAdjustment) {
+                        // Category Header with AI Button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Category", color = TextSecondary, fontSize = 13.sp)
+                                Text("*", color = themeColor, fontSize = 13.sp)
+                            }
+                            
+                            // AI Classify Button (Visible if AI Enabled)
+                            if (isAIEnabled) {
+                                IconButton(
+                                    onClick = {
+                                        if (note.isBlank()) {
+                                            android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            onRequestClassifyNow(note)
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.AutoAwesome,
+                                        contentDescription = "AI Classify",
+                                        tint = TextSecondary, // SImpler gray color
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
                         }
                         
-                        // AI Classify Button (Visible if AI Enabled)
-                        if (isAIEnabled) {
-                            IconButton(
-                                onClick = {
-                                    if (note.isBlank()) {
-                                        android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        onRequestClassifyNow(note)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Simplified Category List (MoMo Style)
+                        val priorityIds = if (isExpense) 
+                            listOf("dining", "shopping", "family") 
+                        else 
+                            listOf("business", "salary", "bonus")
+                            
+                        val priorityItems = priorityIds.mapNotNull { id -> categories.find { it.id == id } }
+                        
+                        // State to hold the override category for Slot 1
+                        var overrideSlot1Category by remember { mutableStateOf<CategoryItem?>(null) }
+
+                        // Initial sync
+                        LaunchedEffect(initialEditData) {
+                             if (initialEditData != null && selectedCategory != null) {
+                                 val p2 = priorityItems.getOrNull(1)
+                                 val p3 = priorityItems.getOrNull(2)
+                                 val visibleIds = listOfNotNull(p2?.id, p3?.id)
+                                 if (!visibleIds.contains(selectedCategory!!.id)) {
+                                     overrideSlot1Category = selectedCategory
+                                 }
+                             }
+                        }
+                        
+                        // Sync when selectedCategory changes
+                        LaunchedEffect(selectedCategory) {
+                            if (selectedCategory != null) {
+                                val p2 = priorityItems.getOrNull(1)
+                                val p3 = priorityItems.getOrNull(2)
+                                val visibleIds = listOfNotNull(p2?.id, p3?.id)
+                                
+                                // If selected is NOT visible in slots 2-3, it becomes the override for slot 1
+                                if (!visibleIds.contains(selectedCategory!!.id)) {
+                                    overrideSlot1Category = selectedCategory
+                                }
+                            }
+                        }
+
+                        val displayItems = remember(selectedCategory, isExpense, overrideSlot1Category) {
+                            val items = ArrayList<CategoryItem>()
+                            
+                            val p1 = priorityItems.getOrNull(0)
+                            val p2 = priorityItems.getOrNull(1)
+                            val p3 = priorityItems.getOrNull(2)
+                            
+                            // Slot 1: Show Override if exists, else Priority 1
+                            if (overrideSlot1Category != null) {
+                                items.add(overrideSlot1Category!!)
+                            } else {
+                                if (p1 != null) items.add(p1)
+                            }
+                            
+                            // Slot 2
+                            if (p2 != null && p2.id != items.firstOrNull()?.id) items.add(p2)
+                            
+                            // Slot 3
+                            if (p3 != null && p3.id != items.firstOrNull()?.id && p3.id != items.getOrNull(1)?.id) items.add(p3)
+                            
+                            // Slot 4: Always "Other"
+                            items.add(CategoryItem("action_more", "Other", R.drawable.ic_cat_grid, Color.Gray))
+                            
+                            items
+                        }
+                        
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            displayItems.forEach { category ->
+                                val isActionMore = category.id == "action_more"
+                                
+                                CategoryItemView(
+                                    category = category,
+                                    isSelected = selectedCategory?.id == category.id,
+                                    themeColor = themeColor,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { 
+                                        if (isActionMore) {
+                                            onShowCategoryPicker(isExpense)
+                                        } else {
+                                            selectedCategory = category
+                                            onCurrentCategoryChanged(category)
+                                        }
                                     }
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.AutoAwesome,
-                                    contentDescription = "AI Classify",
-                                    tint = TextSecondary, // SImpler gray color
-                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Simplified Category List (MoMo Style)
-                    val priorityIds = if (isExpense) 
-                        listOf("dining", "shopping", "family") 
-                    else 
-                        listOf("business", "salary", "bonus")
-                        
-                    val priorityItems = priorityIds.mapNotNull { id -> categories.find { it.id == id } }
-                    
-                    // State to hold the override category for Slot 1
-                    var overrideSlot1Category by remember { mutableStateOf<CategoryItem?>(null) }
-
-                    // Initial sync
-                    LaunchedEffect(initialEditData) {
-                         if (initialEditData != null && selectedCategory != null) {
-                             val p2 = priorityItems.getOrNull(1)
-                             val p3 = priorityItems.getOrNull(2)
-                             val visibleIds = listOfNotNull(p2?.id, p3?.id)
-                             if (!visibleIds.contains(selectedCategory!!.id)) {
-                                 overrideSlot1Category = selectedCategory
-                             }
-                         }
-                    }
-                    
-                    // Sync when selectedCategory changes
-                    LaunchedEffect(selectedCategory) {
-                        if (selectedCategory != null) {
-                            val p2 = priorityItems.getOrNull(1)
-                            val p3 = priorityItems.getOrNull(2)
-                            val visibleIds = listOfNotNull(p2?.id, p3?.id)
-                            
-                            // If selected is NOT visible in slots 2-3, it becomes the override for slot 1
-                            if (!visibleIds.contains(selectedCategory!!.id)) {
-                                overrideSlot1Category = selectedCategory
-                            }
-                        }
-                    }
-
-                    val displayItems = remember(selectedCategory, isExpense, overrideSlot1Category) {
-                        val items = ArrayList<CategoryItem>()
-                        
-                        val p1 = priorityItems.getOrNull(0)
-                        val p2 = priorityItems.getOrNull(1)
-                        val p3 = priorityItems.getOrNull(2)
-                        
-                        // Slot 1: Show Override if exists, else Priority 1
-                        if (overrideSlot1Category != null) {
-                            items.add(overrideSlot1Category!!)
-                        } else {
-                            if (p1 != null) items.add(p1)
-                        }
-                        
-                        // Slot 2
-                        if (p2 != null && p2.id != items.firstOrNull()?.id) items.add(p2)
-                        
-                        // Slot 3
-                        if (p3 != null && p3.id != items.firstOrNull()?.id && p3.id != items.getOrNull(1)?.id) items.add(p3)
-                        
-                        // Slot 4: Always "Other"
-                        items.add(CategoryItem("action_more", "Other", R.drawable.ic_cat_grid, Color.Gray))
-                        
-                        items
-                    }
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        displayItems.forEach { category ->
-                            val isActionMore = category.id == "action_more"
-                            
-                            CategoryItemView(
-                                category = category,
-                                isSelected = selectedCategory?.id == category.id,
-                                themeColor = themeColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = { 
-                                    if (isActionMore) {
-                                        onShowCategoryPicker(isExpense)
-                                    } else {
-                                        selectedCategory = category
-                                    }
-                                }
-                            )
-                        }
+                    } else {
+                        // Display for Balance Adjustment (Read-only) -> HIDDEN as per user request
                     }
                     
                     Spacer(modifier = Modifier.height(20.dp))

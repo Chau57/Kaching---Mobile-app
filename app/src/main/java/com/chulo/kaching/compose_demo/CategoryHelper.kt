@@ -53,6 +53,8 @@ val allCategories = mapOf(
     "undefined" to CategoryInfo("undefined", "Undefined", "❓", R.drawable.ic_cat_undefined, Color(0xFF9E9E9E)),
     // Other - opens interface containing all specific categories
     "other" to CategoryInfo("other", "Other", "📁", R.drawable.ic_cat_other, Color(0xFF607D8B)),
+    // Balance Adjustment
+    "balance_adjustment" to CategoryInfo("balance_adjustment", "Balance Adjustment", "⚖️", R.drawable.ic_cat_balance_adjustment, Color(0xFF6200EA))
 )
 
 // Default category for unknown IDs
