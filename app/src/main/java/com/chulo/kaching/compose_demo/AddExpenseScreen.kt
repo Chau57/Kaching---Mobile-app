@@ -2,9 +2,7 @@
 
 package com.chulo.kaching.compose_demo
 
-import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -20,12 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,8 +31,6 @@ import com.chulo.kaching.R
 import com.chulo.kaching.data.WalletType
 import com.chulo.kaching.ui.screens.SmartAddScreen
 import java.util.*
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 
 /**
  * Add Expense Screen
@@ -72,7 +68,8 @@ fun AddExpenseScreen(
     var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
     var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "") }
     var note by remember { mutableStateOf(initialEditData?.note ?: "") }
-    
+    var isAmountFocused by remember { mutableStateOf(false) }
+
     // Smart Add Overlay State
     var showSmartAdd by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
@@ -259,7 +256,11 @@ fun AddExpenseScreen(
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
                     Text(
-                        text = if (isExpense) "Add Expense" else "Add Income",
+                        text = if (isEditMode) {
+                            if (isExpense) "Update Expense" else "Update Income"
+                        } else {
+                            if (isExpense) "Add Expense" else "Add Income"
+                        },
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp
                     )
@@ -330,8 +331,12 @@ fun AddExpenseScreen(
                                 amount = clean
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { 
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                isAmountFocused = focusState.isFocused
+                            },
+                        placeholder = {
                             Text("0", color = TextHint, fontSize = 28.sp, fontWeight = FontWeight.Bold) 
                         },
                         suffix = { Text("đ", color = themeColor, fontSize = 20.sp) },
@@ -348,8 +353,8 @@ fun AddExpenseScreen(
                         singleLine = true
                     )
                     
-                    // Amount Suggestions
-                    if (amount.isNotEmpty()) {
+                    // Amount Suggestions - only show when amount field is focused
+                    if (isAmountFocused && amount.isNotEmpty()) {
                          val currentVal = amount.toLongOrNull() ?: 0L
                          if (currentVal > 0) {
                              val suggestions = if (currentVal < 1000) {

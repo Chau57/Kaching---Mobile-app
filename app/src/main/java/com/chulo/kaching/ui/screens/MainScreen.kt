@@ -114,6 +114,9 @@ fun MainScreen() {
                     },
                     onNavigateToUndefined = {
                         navController.navigate("undefined_transactions")
+                    },
+                    onNavigateToNewTransactions = {
+                        navController.navigate("new_transactions")
                     }
                 )
             }
@@ -126,6 +129,15 @@ fun MainScreen() {
                 )
             }
             
+            composable("new_transactions") {
+                NewTransactionsScreen(
+                    onBack = { navController.popBackStack() },
+                    onMarkAsViewed = {
+                        // The screen handles marking as viewed internally
+                    }
+                )
+            }
+
             composable("transactions") {
                 AllTransactionsScreenWrapper(
                     onBack = { navController.navigate("dashboard") },
@@ -343,9 +355,21 @@ fun AllTransactionsScreenWrapper(
     
     val allTransactions by viewModel.allTransactions.collectAsState()
     
-    val expenses = allTransactions.filter { it.isExpense }.map { it.toDisplayModel() }
-    val incomes = allTransactions.filter { !it.isExpense }.map { it.toDisplayModel() }
-    
+    // Get isNew tracking info
+    val lastViewedTimestamp = remember {
+        com.chulo.kaching.util.UserPreferences.getLastViewedTransactionsTimestamp(context)
+    }
+    val viewedTransactionIds by com.chulo.kaching.util.UserPreferences.viewedTransactionIds.collectAsState()
+
+    val expenses = allTransactions.filter { it.isExpense }.map { tx ->
+        val isNew = tx.timestamp > lastViewedTimestamp && tx.id !in viewedTransactionIds
+        tx.toDisplayModel(isNew = isNew)
+    }
+    val incomes = allTransactions.filter { !it.isExpense }.map { tx ->
+        val isNew = tx.timestamp > lastViewedTimestamp && tx.id !in viewedTransactionIds
+        tx.toDisplayModel(isNew = isNew)
+    }
+
     val totalEarnings = incomes.sumOf { it.amount } - expenses.sumOf { it.amount }
 
     AllTransactionsScreen(
@@ -355,6 +379,9 @@ fun AllTransactionsScreenWrapper(
         onBack = onBack,
         showBackButton = showBackButton,
         onTransactionClick = { displayTx ->
+            // Mark as viewed to turn off highlight
+            com.chulo.kaching.util.UserPreferences.markTransactionAsViewed(context, displayTx.id)
+
             val dashTx = DashboardTransaction(
                 id = displayTx.id.toInt(),
                 title = displayTx.name,
@@ -367,7 +394,8 @@ fun AllTransactionsScreenWrapper(
                 content = displayTx.name,
                 category = displayTx.category,
                 timestamp = displayTx.timestamp,
-                walletType = displayTx.walletType
+                walletType = displayTx.walletType,
+                isNew = displayTx.isNew
             )
             onTransactionClick(dashTx)
         },
@@ -388,7 +416,8 @@ fun AllTransactionsScreenWrapper(
 @Composable
 fun DashboardScreenWithViewModel(
     onNavigateToAllTransactions: () -> Unit,
-    onNavigateToUndefined: () -> Unit
+    onNavigateToUndefined: () -> Unit,
+    onNavigateToNewTransactions: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
@@ -404,8 +433,32 @@ fun DashboardScreenWithViewModel(
     val income by viewModel.monthlyIncome.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
     val uncategorizedCount by viewModel.uncategorizedCount.collectAsState()
-    
-    val uiTransactions = recentTransactions.map { it.toDashboardTransaction() }
+    val newTransactionsCount by viewModel.newTransactionsCount.collectAsState()
+
+    // Initialize the last viewed timestamp and viewed IDs from UserPreferences
+    LaunchedEffect(Unit) {
+        com.chulo.kaching.util.UserPreferences.init(context)
+        val lastViewed = com.chulo.kaching.util.UserPreferences.getLastViewedTransactionsTimestamp(context)
+        viewModel.updateLastViewedTimestamp(lastViewed)
+        val viewedIds = com.chulo.kaching.util.UserPreferences.getViewedTransactionIds(context)
+        viewModel.updateViewedTransactionIds(viewedIds)
+    }
+
+    // Listen to viewed transaction IDs changes
+    val viewedTransactionIds by com.chulo.kaching.util.UserPreferences.viewedTransactionIds.collectAsState()
+    LaunchedEffect(viewedTransactionIds) {
+        viewModel.updateViewedTransactionIds(viewedTransactionIds)
+    }
+
+    // Get last viewed timestamp for isNew calculation
+    val lastViewedTimestamp = remember {
+        com.chulo.kaching.util.UserPreferences.getLastViewedTransactionsTimestamp(context)
+    }
+
+    val uiTransactions = recentTransactions.map { transaction ->
+        val isNew = transaction.timestamp > lastViewedTimestamp && transaction.id !in viewedTransactionIds
+        transaction.toDashboardTransaction(isNew = isNew)
+    }
 
     var showWalletsSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -416,8 +469,12 @@ fun DashboardScreenWithViewModel(
         expense = spending,
         transactions = uiTransactions,
         uncategorizedCount = uncategorizedCount,
+        newTransactionsCount = newTransactionsCount,
         onSeeAllClick = onNavigateToAllTransactions,
         onTransactionClick = { transaction ->
+            // Mark as viewed to turn off highlight
+            com.chulo.kaching.util.UserPreferences.markTransactionAsViewed(context, transaction.id)
+
             val intent = Intent(context, AddExpenseActivity::class.java).apply {
                 putExtra(AddExpenseActivity.EXTRA_TRANSACTION_ID, transaction.id)
                 putExtra(AddExpenseActivity.EXTRA_AMOUNT, transaction.rawAmount)
@@ -432,7 +489,8 @@ fun DashboardScreenWithViewModel(
         onBalanceCardClick = { showWalletsSheet = true },
         onIncomeCardClick = { },
         onExpenseCardClick = { },
-        onUncategorizedClick = onNavigateToUndefined
+        onUncategorizedClick = onNavigateToUndefined,
+        onNotificationClick = onNavigateToNewTransactions
     )
     
     if (showWalletsSheet) {
@@ -451,7 +509,7 @@ fun DashboardScreenWithViewModel(
     }
 }
 
-fun Transaction.toDashboardTransaction(): DashboardTransaction {
+fun Transaction.toDashboardTransaction(isNew: Boolean = false): DashboardTransaction {
     val formatter = java.text.DecimalFormat("#,###")
     val amountStr = "${formatter.format(this.amount)}đ"
     val dateStr = SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.getDefault()).format(Date(this.timestamp))
@@ -480,11 +538,12 @@ fun Transaction.toDashboardTransaction(): DashboardTransaction {
         content = this.content,
         category = matchedCategoryInfo?.id ?: this.category,
         timestamp = this.timestamp,
-        walletType = this.walletType
+        walletType = this.walletType,
+        isNew = isNew
     )
 }
 
-fun Transaction.toDisplayModel(): TransactionDisplay {
+fun Transaction.toDisplayModel(isNew: Boolean = false): TransactionDisplay {
     return TransactionDisplay(
         id = this.id,
         name = this.content,
@@ -492,6 +551,7 @@ fun Transaction.toDisplayModel(): TransactionDisplay {
         amount = this.amount,
         isExpense = this.isExpense,
         timestamp = this.timestamp,
-        walletType = this.walletType
+        walletType = this.walletType,
+        isNew = isNew
     )
 }

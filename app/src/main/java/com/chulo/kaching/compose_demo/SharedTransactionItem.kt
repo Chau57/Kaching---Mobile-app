@@ -1,6 +1,7 @@
 package com.chulo.kaching.compose_demo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -16,6 +17,9 @@ import androidx.compose.ui.unit.sp
 import com.chulo.kaching.R
 import com.chulo.kaching.data.WalletType
 
+// Dark green color for new transaction highlighting
+private val NewTransactionHighlightColor = Color(0xFF2E7D32)
+
 // Shared UI Model
 data class DashboardTransaction(
     val id: Int = 0,
@@ -30,7 +34,8 @@ data class DashboardTransaction(
     val content: String = "",
     val category: String = "",
     val timestamp: Long = 0L,
-    val walletType: WalletType = WalletType.CASH
+    val walletType: WalletType = WalletType.CASH,
+    val isNew: Boolean = false // Flag for new transaction highlighting
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,8 +63,21 @@ fun SharedTransactionItem(
         categoryInfo?.name ?: transaction.title
     } else transaction.title
     
+    // Card with optional highlighting border for new transactions
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (transaction.isNew) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = NewTransactionHighlightColor,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = RoundedCornerShape(16.dp),
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = Color.White),

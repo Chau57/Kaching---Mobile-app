@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.chulo.kaching.data.Transaction
 import com.chulo.kaching.data.TransactionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,7 +48,40 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
             } 
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
-        
+
+    // New Transactions Badge Count
+    private val _lastViewedTimestamp = MutableStateFlow(0L)
+    private val _viewedTransactionIds = MutableStateFlow<Set<Int>>(emptySet())
+
+    val newTransactionsCount: StateFlow<Int> = combine(
+        repository.allTransactions,
+        _lastViewedTimestamp,
+        _viewedTransactionIds
+    ) { transactions, lastViewed, viewedIds ->
+        transactions.count { it.timestamp > lastViewed && it.id !in viewedIds }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    /**
+     * Update the last viewed timestamp (called when NewTransactionsScreen is opened)
+     */
+    fun updateLastViewedTimestamp(timestamp: Long) {
+        _lastViewedTimestamp.value = timestamp
+    }
+
+    /**
+     * Update the viewed transaction IDs set
+     */
+    fun updateViewedTransactionIds(ids: Set<Int>) {
+        _viewedTransactionIds.value = ids
+    }
+
+    /**
+     * Refresh the new transactions count by setting current timestamp
+     */
+    fun markTransactionsAsViewed() {
+        _lastViewedTimestamp.value = System.currentTimeMillis()
+    }
+
     fun adjustBalance(type: com.chulo.kaching.data.WalletType, newBalance: Long) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val currentBalance = if (type == com.chulo.kaching.data.WalletType.DIGITAL) digitalBalance.value else cashBalance.value

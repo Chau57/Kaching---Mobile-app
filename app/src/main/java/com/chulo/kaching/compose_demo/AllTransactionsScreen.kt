@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-// import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +48,8 @@ data class TransactionDisplay(
     val isExpense: Boolean,
     val timestamp: Long,
     val iconResId: Int = R.drawable.ic_cat_grid,
-    val walletType: WalletType = WalletType.CASH
+    val walletType: WalletType = WalletType.CASH,
+    val isNew: Boolean = false // Flag for new transaction highlighting
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -488,7 +488,8 @@ private fun mapToDashboardTransaction(tx: TransactionDisplay): DashboardTransact
         content = tx.name,
         category = catInfo.id, // Use resolved ID
         timestamp = tx.timestamp,
-        walletType = tx.walletType
+        walletType = tx.walletType,
+        isNew = tx.isNew // Pass through the isNew flag
     )
 }
 

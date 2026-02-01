@@ -99,6 +99,12 @@ dependencies {
     // Glide for image loading
     implementation("com.github.bumptech.glide:glide:4.16.0")
     
+    // Google Sign-In for account linking
+    implementation("com.google.android.gms:play-services-auth:21.0.0")
+
+    // Coil for loading network images (Google profile photos)
+    implementation("io.coil-kt:coil-compose:2.5.0")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

@@ -374,32 +374,14 @@ fun AnalyticsScreen() {
         
         item { Spacer(modifier = Modifier.height(32.dp)) }
 
-        // ============== UNDEFINED ITEMS ENTRY ==============
+        // ============== CALENDAR VIEW ENTRY ==============
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.Center
             ) {
                 TextButton(
-                    onClick = { showUndefinedScreen = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_cat_undefined),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Review Undefined",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                TextButton(
-                    onClick = { showCalendarScreen = true },
-                    modifier = Modifier.weight(1f)
+                    onClick = { showCalendarScreen = true }
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarToday,
@@ -1737,35 +1719,6 @@ fun BudgetOverviewCard(
     }
 
     if (budgetedItems.isEmpty() && unbudgetedCategories.isEmpty()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = BackgroundCard),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("💰", fontSize = 44.sp)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "No budgets set yet",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Text(
-                    text = "Click on a category to set a budget",
-                    fontSize = 14.sp,
-                    color = TextSecondary
-                )
-            }
-        }
         return
     }
 

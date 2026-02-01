@@ -1,9 +1,12 @@
 package com.chulo.kaching.ui.screens
 
-import android.app.AlertDialog
+import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,17 +26,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.R
 import com.chulo.kaching.util.LocaleHelper
 import com.chulo.kaching.util.NotificationPermissionHelper
 import com.chulo.kaching.util.UserPreferences
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +64,77 @@ fun SettingsScreen() {
 
     // Edit Profile Dialog State
     var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    // Google Account Linking State
+    val isGoogleLinked by UserPreferences.isGoogleLinked.collectAsState()
+    val googleEmail by UserPreferences.googleEmail.collectAsState()
+    val googlePhotoUrl by UserPreferences.googlePhotoUrl.collectAsState()
+
+    // Google Sign-In Launcher
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            try {
+                val account = task.getResult(ApiException::class.java)
+                // Link the account
+                UserPreferences.linkGoogleAccount(
+                    context = context,
+                    googleId = account.id ?: "",
+                    email = account.email ?: "",
+                    displayName = account.displayName,
+                    photoUrl = account.photoUrl?.toString()
+                )
+                Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
+            } catch (e: ApiException) {
+                val errorMessage = when (e.statusCode) {
+                    12500 -> "Google Sign-In failed: Update Google Play Services"
+                    12501 -> "Sign-in was cancelled"
+                    12502 -> "Sign-in is in progress"
+                    7 -> "Network error - check your connection"
+                    else -> "Sign-in failed (Error: ${e.statusCode})"
+                }
+                Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                android.util.Log.e("GoogleSignIn", "Sign-in failed with code: ${e.statusCode}", e)
+            }
+        } else {
+            // User cancelled or other issue
+            if (result.resultCode == Activity.RESULT_CANCELED) {
+                Toast.makeText(context, "Sign-in cancelled", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Sign-in failed (result: ${result.resultCode})", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Function to start Google Sign-In
+    fun linkGoogleAccount() {
+        try {
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .requestProfile()
+                .build()
+            val googleSignInClient = GoogleSignIn.getClient(context, gso)
+            // Sign out first to allow account selection
+            googleSignInClient.signOut().addOnCompleteListener {
+                googleSignInLauncher.launch(googleSignInClient.signInIntent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Failed to start sign-in: ${e.message}", Toast.LENGTH_LONG).show()
+            android.util.Log.e("GoogleSignIn", "Error starting sign-in", e)
+        }
+    }
+
+    // Function to unlink Google Account
+    fun unlinkGoogleAccount() {
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()
+        val googleSignInClient = GoogleSignIn.getClient(context, gso)
+        googleSignInClient.signOut().addOnCompleteListener {
+            UserPreferences.unlinkGoogleAccount(context)
+            Toast.makeText(context, "Google account unlinked", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val classifier = app.categoryClassifier
@@ -139,15 +220,27 @@ fun SettingsScreen() {
                             .background(Color(0xFFE8E8E8)),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (profileImageBitmap != null) {
-                            Image(
-                                bitmap = profileImageBitmap!!,
-                                contentDescription = "Profile",
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text("👤", fontSize = 48.sp)
+                        // Priority: Google Photo > Local Photo > Default
+                        when {
+                            isGoogleLinked && googlePhotoUrl != null -> {
+                                AsyncImage(
+                                    model = googlePhotoUrl,
+                                    contentDescription = "Google Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            profileImageBitmap != null -> {
+                                Image(
+                                    bitmap = profileImageBitmap!!,
+                                    contentDescription = "Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            else -> {
+                                Text("👤", fontSize = 48.sp)
+                            }
                         }
                     }
                     // Camera Icon for changing avatar
@@ -186,13 +279,41 @@ fun SettingsScreen() {
                 
                 Spacer(modifier = Modifier.height(4.dp))
                 
-                // Email
+                // Email - Show Google email if linked, otherwise local email
                 Text(
-                    text = userEmail,
+                    text = if (isGoogleLinked && googleEmail != null) googleEmail!! else userEmail,
                     color = Color.Gray,
                     fontSize = 14.sp
                 )
                 
+                // Google Linked Badge
+                if (isGoogleLinked) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(
+                                color = Color(0xFFE8F5E9),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = null,
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Google Linked",
+                            color = Color(0xFF4CAF50),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 // Edit Profile Button
@@ -231,12 +352,124 @@ fun SettingsScreen() {
                             androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
                         )
                     )
-                }
+                },
+                isGoogleLinked = isGoogleLinked,
+                googleEmail = googleEmail,
+                onLinkGoogle = { linkGoogleAccount() }
             )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
         
+        // Account Linking Section
+        Text(
+            text = "Account Linking",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.Gray,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column {
+                // Google Account Linking
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (!isGoogleLinked) {
+                                Modifier.clickable { linkGoogleAccount() }
+                            } else {
+                                Modifier // Disabled when already linked
+                            }
+                        )
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Google Icon
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (isGoogleLinked) Color(0xFFE8F5E9) else Color(0xFFF5F5F5)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "G",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isGoogleLinked) Color(0xFF4CAF50) else Color(0xFF4285F4)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Google Account",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (isGoogleLinked && googleEmail != null) googleEmail!! else "Link your Google account to sync data",
+                            fontSize = 12.sp,
+                            color = if (isGoogleLinked) Color(0xFF4CAF50) else Color.Gray
+                        )
+                    }
+
+                    // Show linked status or link button
+                    if (isGoogleLinked) {
+                        // Show "Linked" badge when already linked (disabled, no button)
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = Color(0xFFE8F5E9),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Link,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Linked",
+                                    color = Color(0xFF4CAF50),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { linkGoogleAccount() },
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF4285F4))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Link,
+                                contentDescription = "Link",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Link", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
         Text(
             text = "Preferences",
             fontSize = 16.sp,
@@ -416,7 +649,10 @@ fun EditProfileDialog(
     currentEmail: String,
     onDismiss: () -> Unit,
     onSave: (name: String, email: String) -> Unit,
-    onChangePhoto: () -> Unit
+    onChangePhoto: () -> Unit,
+    isGoogleLinked: Boolean = false,
+    googleEmail: String? = null,
+    onLinkGoogle: (() -> Unit)? = null
 ) {
     var nameText by remember { mutableStateOf(currentName) }
     var emailText by remember { mutableStateOf(currentEmail) }
@@ -448,6 +684,52 @@ fun EditProfileDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Change Photo")
+                }
+
+                // Google Account Linking Button
+                if (onLinkGoogle != null) {
+                    if (isGoogleLinked) {
+                        // Show linked status (disabled) when already linked
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFE8F5E9),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4CAF50))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Link,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = googleEmail ?: "Google Linked",
+                                    color = Color(0xFF4CAF50),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onLinkGoogle,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color(0xFF4285F4)
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4285F4))
+                        ) {
+                            Text("G", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Link Google Account")
+                        }
+                    }
                 }
 
                 // Username Field

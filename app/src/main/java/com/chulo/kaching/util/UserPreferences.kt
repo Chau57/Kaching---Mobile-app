@@ -8,16 +8,36 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * UserPreferences - Manages user profile data locally
- * Stores username, display name, and email using SharedPreferences
+ * Stores username, display name, email, Google account, and new transactions tracking using SharedPreferences
  */
 object UserPreferences {
     private const val PREFS_NAME = "kaching_user_prefs"
     private const val KEY_USERNAME = "username"
     private const val KEY_DISPLAY_NAME = "display_name"
     private const val KEY_EMAIL = "email"
+    private const val KEY_LAST_VIEWED_TRANSACTIONS = "last_viewed_transactions_timestamp"
+    private const val KEY_GOOGLE_ID = "google_id"
+    private const val KEY_GOOGLE_EMAIL = "google_email"
+    private const val KEY_GOOGLE_DISPLAY_NAME = "google_display_name"
+    private const val KEY_GOOGLE_PHOTO_URL = "google_photo_url"
+    private const val KEY_IS_GOOGLE_LINKED = "is_google_linked"
+    private const val KEY_VIEWED_TRANSACTION_IDS = "viewed_transaction_ids"
 
     private val _displayName = MutableStateFlow("Chulo User")
     val displayName: StateFlow<String> = _displayName.asStateFlow()
+
+    private val _isGoogleLinked = MutableStateFlow(false)
+    val isGoogleLinked: StateFlow<Boolean> = _isGoogleLinked.asStateFlow()
+
+    private val _googleEmail = MutableStateFlow<String?>(null)
+    val googleEmail: StateFlow<String?> = _googleEmail.asStateFlow()
+
+    private val _googlePhotoUrl = MutableStateFlow<String?>(null)
+    val googlePhotoUrl: StateFlow<String?> = _googlePhotoUrl.asStateFlow()
+
+    // Track viewed transaction IDs - transactions in this set are no longer "new"
+    private val _viewedTransactionIds = MutableStateFlow<Set<Int>>(emptySet())
+    val viewedTransactionIds: StateFlow<Set<Int>> = _viewedTransactionIds.asStateFlow()
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -29,6 +49,17 @@ object UserPreferences {
     fun init(context: Context) {
         val prefs = getPrefs(context)
         _displayName.value = prefs.getString(KEY_DISPLAY_NAME, "Chulo User") ?: "Chulo User"
+        _isGoogleLinked.value = prefs.getBoolean(KEY_IS_GOOGLE_LINKED, false)
+        _googleEmail.value = prefs.getString(KEY_GOOGLE_EMAIL, null)
+        _googlePhotoUrl.value = prefs.getString(KEY_GOOGLE_PHOTO_URL, null)
+
+        // Load viewed transaction IDs
+        val idsString = prefs.getString(KEY_VIEWED_TRANSACTION_IDS, "") ?: ""
+        _viewedTransactionIds.value = if (idsString.isNotEmpty()) {
+            idsString.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        } else {
+            emptySet()
+        }
     }
 
     /**
@@ -92,6 +123,136 @@ object UserPreferences {
     fun clear(context: Context) {
         getPrefs(context).edit().clear().apply()
         _displayName.value = "Chulo User"
+        _isGoogleLinked.value = false
+        _googleEmail.value = null
+        _googlePhotoUrl.value = null
+        _viewedTransactionIds.value = emptySet()
+    }
+
+    // ==================== NEW TRANSACTIONS TRACKING ====================
+
+    /**
+     * Get the timestamp of last time user viewed new transactions
+     */
+    fun getLastViewedTransactionsTimestamp(context: Context): Long {
+        return getPrefs(context).getLong(KEY_LAST_VIEWED_TRANSACTIONS, 0L)
+    }
+
+    /**
+     * Update the last viewed timestamp to current time
+     * Called when user opens NewTransactionsScreen
+     */
+    fun markTransactionsAsViewed(context: Context) {
+        getPrefs(context).edit()
+            .putLong(KEY_LAST_VIEWED_TRANSACTIONS, System.currentTimeMillis())
+            .apply()
+    }
+
+    /**
+     * Mark a single transaction as viewed (no longer "new")
+     * Called when user taps on a transaction to edit
+     */
+    fun markTransactionAsViewed(context: Context, transactionId: Int) {
+        val newSet = _viewedTransactionIds.value + transactionId
+        _viewedTransactionIds.value = newSet
+        saveViewedTransactionIds(context, newSet)
+    }
+
+    /**
+     * Mark multiple transactions as viewed
+     * Called when user opens NewTransactionsScreen
+     */
+    fun markTransactionsAsViewed(context: Context, transactionIds: List<Int>) {
+        val newSet = _viewedTransactionIds.value + transactionIds.toSet()
+        _viewedTransactionIds.value = newSet
+        saveViewedTransactionIds(context, newSet)
+    }
+
+    /**
+     * Check if a transaction is new (not yet viewed)
+     */
+    fun isTransactionNew(transactionId: Int, timestamp: Long, lastViewedTimestamp: Long): Boolean {
+        // Transaction is new if it was created after last viewed AND not in viewed set
+        return timestamp > lastViewedTimestamp && transactionId !in _viewedTransactionIds.value
+    }
+
+    /**
+     * Get the set of viewed transaction IDs
+     */
+    fun getViewedTransactionIds(context: Context): Set<Int> {
+        val idsString = getPrefs(context).getString(KEY_VIEWED_TRANSACTION_IDS, "") ?: ""
+        return if (idsString.isNotEmpty()) {
+            idsString.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        } else {
+            emptySet()
+        }
+    }
+
+    private fun saveViewedTransactionIds(context: Context, ids: Set<Int>) {
+        getPrefs(context).edit()
+            .putString(KEY_VIEWED_TRANSACTION_IDS, ids.joinToString(","))
+            .apply()
+    }
+
+    // ==================== GOOGLE ACCOUNT LINKING ====================
+
+    /**
+     * Save Google account info after successful linking
+     */
+    fun linkGoogleAccount(
+        context: Context,
+        googleId: String,
+        email: String,
+        displayName: String?,
+        photoUrl: String?
+    ) {
+        getPrefs(context).edit()
+            .putString(KEY_GOOGLE_ID, googleId)
+            .putString(KEY_GOOGLE_EMAIL, email)
+            .putString(KEY_GOOGLE_DISPLAY_NAME, displayName)
+            .putString(KEY_GOOGLE_PHOTO_URL, photoUrl)
+            .putBoolean(KEY_IS_GOOGLE_LINKED, true)
+            .apply()
+
+        _isGoogleLinked.value = true
+        _googleEmail.value = email
+        _googlePhotoUrl.value = photoUrl
+
+        // Optionally update display name if not set
+        if (displayName != null && getDisplayName(context) == "Chulo User") {
+            setDisplayName(context, displayName)
+        }
+    }
+
+    /**
+     * Unlink Google account
+     */
+    fun unlinkGoogleAccount(context: Context) {
+        getPrefs(context).edit()
+            .remove(KEY_GOOGLE_ID)
+            .remove(KEY_GOOGLE_EMAIL)
+            .remove(KEY_GOOGLE_DISPLAY_NAME)
+            .remove(KEY_GOOGLE_PHOTO_URL)
+            .putBoolean(KEY_IS_GOOGLE_LINKED, false)
+            .apply()
+
+        _isGoogleLinked.value = false
+        _googleEmail.value = null
+        _googlePhotoUrl.value = null
+    }
+
+    /**
+     * Get Google ID for Supabase sync
+     */
+    fun getGoogleId(context: Context): String? {
+        return getPrefs(context).getString(KEY_GOOGLE_ID, null)
+    }
+
+    /**
+     * Check if Google account is linked
+     */
+    fun isGoogleAccountLinked(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_IS_GOOGLE_LINKED, false)
     }
 }
 

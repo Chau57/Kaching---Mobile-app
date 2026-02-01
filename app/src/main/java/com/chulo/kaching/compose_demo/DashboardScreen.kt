@@ -54,12 +54,14 @@ fun DashboardScreen(
     expense: Long,
     transactions: List<DashboardTransaction>,
     uncategorizedCount: Int = 0,
+    newTransactionsCount: Int = 0,
     onSeeAllClick: () -> Unit = {},
     onTransactionClick: (DashboardTransaction) -> Unit = {},
     onBalanceCardClick: () -> Unit = {},
     onIncomeCardClick: () -> Unit = {},
     onExpenseCardClick: () -> Unit = {},
-    onUncategorizedClick: () -> Unit = {}
+    onUncategorizedClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {}
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -73,7 +75,10 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                HeaderSection()
+                HeaderSection(
+                    newTransactionsCount = newTransactionsCount,
+                    onNotificationClick = onNotificationClick
+                )
             }
             item {
                 BalanceCard(balance, onClick = onBalanceCardClick)
@@ -127,7 +132,10 @@ fun DashboardScreen(
 }
 
 @Composable
-fun HeaderSection() {
+fun HeaderSection(
+    newTransactionsCount: Int = 0,
+    onNotificationClick: () -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var profileImageBitmap by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     
@@ -174,13 +182,40 @@ fun HeaderSection() {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(
-                onClick = { /* TODO */ },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White)
-            ) {
-                Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = TextPrimary)
+            // Notification bell with badge
+            Box {
+                IconButton(
+                    onClick = onNotificationClick,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = TextPrimary)
+                }
+                // Badge - Circular design
+                if (newTransactionsCount > 0) {
+                    val badgeText = if (newTransactionsCount > 99) "99+" else newTransactionsCount.toString()
+                    val badgeSize = if (newTransactionsCount > 99) 22.dp else 18.dp
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 4.dp, y = (-4).dp)
+                            .size(badgeSize)
+                            .background(
+                                color = Color(0xFFE53935), // Red badge
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = badgeText,
+                            color = Color.White,
+                            fontSize = if (newTransactionsCount > 99) 8.sp else 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = if (newTransactionsCount > 99) 8.sp else 10.sp
+                        )
+                    }
+                }
             }
             IconButton(
                 onClick = { /* TODO */ },

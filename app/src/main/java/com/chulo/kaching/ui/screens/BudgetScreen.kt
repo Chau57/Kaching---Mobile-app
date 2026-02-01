@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -51,6 +52,7 @@ fun BudgetScreen(
 
     // Initialize with existing budget if in edit mode
     var budgetText by remember { mutableStateOf(if (isEditMode) existingBudget.toString() else "0") }
+    var isBudgetFocused by remember { mutableStateOf(false) }
 
     val maxSpending = monthlySpendingData.maxOfOrNull { it.second } ?: 1L
 
@@ -195,7 +197,11 @@ fun BudgetScreen(
                                 budgetText = if (clean.isEmpty()) "0" else clean
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                isBudgetFocused = focusState.isFocused
+                            },
                         placeholder = {
                             Text("0", color = TextHint, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         },
@@ -213,8 +219,8 @@ fun BudgetScreen(
                         singleLine = true
                     )
 
-                    // Amount Suggestions - same as AddExpenseScreen
-                    if (budgetText.isNotEmpty() && budgetText != "0") {
+                    // Amount Suggestions - only show when budget field is focused
+                    if (isBudgetFocused && budgetText.isNotEmpty() && budgetText != "0") {
                         val currentVal = budgetText.toLongOrNull() ?: 0L
                         if (currentVal > 0) {
                             val suggestions = if (currentVal < 1000) {

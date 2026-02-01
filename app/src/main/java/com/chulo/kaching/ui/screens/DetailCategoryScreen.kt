@@ -35,6 +35,7 @@ import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.Transaction
 import com.chulo.kaching.data.TransactionRepository
 import com.chulo.kaching.ui.AddExpenseActivity
+import com.chulo.kaching.util.UserPreferences
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
@@ -63,6 +64,10 @@ fun DetailCategoryScreen(
     val scope = rememberCoroutineScope()
 
     val allTransactions by repository.allTransactions.collectAsState(initial = emptyList())
+
+    // isNew tracking for highlighting
+    val lastViewedTimestamp = remember { UserPreferences.getLastViewedTransactionsTimestamp(context) }
+    val viewedTransactionIds by UserPreferences.viewedTransactionIds.collectAsState()
 
     // Budget from database
     val budgetFlow = budgetRepository.getBudgetByCategory(categoryId)
@@ -690,10 +695,14 @@ fun DetailCategoryScreen(
                     }
 
                     items(transactions) { transaction ->
-                        val dashTransaction = transaction.toDetailDashboardTransaction()
+                        val isNew = transaction.timestamp > lastViewedTimestamp && transaction.id !in viewedTransactionIds
+                        val dashTransaction = transaction.toDetailDashboardTransaction(isNew = isNew)
                         SharedTransactionItem(
                             transaction = dashTransaction,
                             onClick = {
+                                // Mark as viewed to turn off highlight
+                                UserPreferences.markTransactionAsViewed(context, transaction.id)
+
                                 val intent = Intent(context, AddExpenseActivity::class.java).apply {
                                     putExtra(AddExpenseActivity.EXTRA_TRANSACTION_ID, transaction.id)
                                     putExtra(AddExpenseActivity.EXTRA_AMOUNT, transaction.amount)
@@ -833,7 +842,7 @@ private fun BudgetProgressCard(
 
 
 // Extension to convert Transaction to DashboardTransaction for SharedTransactionItem
-private fun Transaction.toDetailDashboardTransaction(): DashboardTransaction {
+private fun Transaction.toDetailDashboardTransaction(isNew: Boolean = false): DashboardTransaction {
     val formatter = DecimalFormat("#,###")
     val amountStr = "${formatter.format(this.amount)}đ"
     val dateStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(this.timestamp))
@@ -852,7 +861,8 @@ private fun Transaction.toDetailDashboardTransaction(): DashboardTransaction {
         content = this.content,
         category = this.category,
         timestamp = this.timestamp,
-        walletType = this.walletType
+        walletType = this.walletType,
+        isNew = isNew
     )
 }
 
