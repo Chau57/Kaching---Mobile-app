@@ -41,6 +41,7 @@ import com.chulo.kaching.ui.DashboardViewModel
 import com.chulo.kaching.ui.DashboardViewModelFactory
 import java.text.SimpleDateFormat
 import java.util.*
+import com.chulo.kaching.util.UserPreferences.viewedTransactionIds
 
 /**
  * Main Screen - Entry point with custom bottom navigation.
@@ -350,7 +351,7 @@ fun AllTransactionsScreenWrapper(
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
     val viewModel: DashboardViewModel = viewModel(
-        factory = DashboardViewModelFactory(app.repository)
+        factory = DashboardViewModelFactory(app.repository, app.budgetRepository, app.pendingRepository)
     )
     
     val allTransactions by viewModel.allTransactions.collectAsState()
@@ -423,7 +424,7 @@ fun DashboardScreenWithViewModel(
     val app = context.applicationContext as KachingApplication
     
     val viewModel: DashboardViewModel = viewModel(
-        factory = DashboardViewModelFactory(app.repository)
+        factory = DashboardViewModelFactory(app.repository, app.budgetRepository, app.pendingRepository)
     )
 
     val balance by viewModel.totalBalance.collectAsState()
@@ -433,27 +434,21 @@ fun DashboardScreenWithViewModel(
     val income by viewModel.monthlyIncome.collectAsState()
     val recentTransactions by viewModel.recentTransactions.collectAsState()
     val uncategorizedCount by viewModel.uncategorizedCount.collectAsState()
-    val newTransactionsCount by viewModel.newTransactionsCount.collectAsState()
+    val newTransactionsCount by viewModel.notificationCount.collectAsState()
 
-    // Initialize the last viewed timestamp and viewed IDs from UserPreferences
+    // Initialize the last viewed timestamp - legacy logic removed as notifications are now action-based
     LaunchedEffect(Unit) {
         com.chulo.kaching.util.UserPreferences.init(context)
-        val lastViewed = com.chulo.kaching.util.UserPreferences.getLastViewedTransactionsTimestamp(context)
-        viewModel.updateLastViewedTimestamp(lastViewed)
-        val viewedIds = com.chulo.kaching.util.UserPreferences.getViewedTransactionIds(context)
-        viewModel.updateViewedTransactionIds(viewedIds)
     }
 
-    // Listen to viewed transaction IDs changes
-    val viewedTransactionIds by com.chulo.kaching.util.UserPreferences.viewedTransactionIds.collectAsState()
-    LaunchedEffect(viewedTransactionIds) {
-        viewModel.updateViewedTransactionIds(viewedTransactionIds)
-    }
+    // Listen to viewed transaction IDs changes - Legacy logic removed
+    // We only need to observe changes if we were highlighting history, but now we use actionable notifications
 
     // Get last viewed timestamp for isNew calculation
     val lastViewedTimestamp = remember {
         com.chulo.kaching.util.UserPreferences.getLastViewedTransactionsTimestamp(context)
     }
+    val viewedTransactionIds by com.chulo.kaching.util.UserPreferences.viewedTransactionIds.collectAsState()
 
     val uiTransactions = recentTransactions.map { transaction ->
         val isNew = transaction.timestamp > lastViewedTimestamp && transaction.id !in viewedTransactionIds

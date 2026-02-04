@@ -75,4 +75,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:tint="@color/text_on_dark" />
 
+    <!-- Gallery Button -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/btn_gallery"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="32dp"
+        android:src="@drawable/ic_cat_bag" 
+        app:backgroundTint="@color/white"
+        app:fabSize="mini"
+        app:layout_constraintBottom_toBottomOf="@id/btn_capture"
+        app:layout_constraintEnd_toStartOf="@id/btn_capture"
+        app:layout_constraintTop_toTopOf="@id/btn_capture"
+        app:tint="@color/text_primary" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -22,6 +22,7 @@ object UserPreferences {
     private const val KEY_GOOGLE_PHOTO_URL = "google_photo_url"
     private const val KEY_IS_GOOGLE_LINKED = "is_google_linked"
     private const val KEY_VIEWED_TRANSACTION_IDS = "viewed_transaction_ids"
+    private const val KEY_DISMISSED_BUDGET_ALERTS = "dismissed_budget_alerts" 
 
     private val _displayName = MutableStateFlow("Chulo User")
     val displayName: StateFlow<String> = _displayName.asStateFlow()
@@ -38,6 +39,10 @@ object UserPreferences {
     // Track viewed transaction IDs - transactions in this set are no longer "new"
     private val _viewedTransactionIds = MutableStateFlow<Set<Int>>(emptySet())
     val viewedTransactionIds: StateFlow<Set<Int>> = _viewedTransactionIds.asStateFlow()
+
+    // Track dismissed budget alerts
+    private val _dismissedBudgetAlerts = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedBudgetAlerts: StateFlow<Set<String>> = _dismissedBudgetAlerts.asStateFlow()
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -57,6 +62,14 @@ object UserPreferences {
         val idsString = prefs.getString(KEY_VIEWED_TRANSACTION_IDS, "") ?: ""
         _viewedTransactionIds.value = if (idsString.isNotEmpty()) {
             idsString.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        } else {
+            emptySet()
+        }
+
+        // Load dismissed budget alerts
+        val alertsString = prefs.getString(KEY_DISMISSED_BUDGET_ALERTS, "") ?: ""
+        _dismissedBudgetAlerts.value = if (alertsString.isNotEmpty()) {
+            alertsString.split(",").toSet()
         } else {
             emptySet()
         }
@@ -127,6 +140,7 @@ object UserPreferences {
         _googleEmail.value = null
         _googlePhotoUrl.value = null
         _viewedTransactionIds.value = emptySet()
+        _dismissedBudgetAlerts.value = emptySet()
     }
 
     // ==================== NEW TRANSACTIONS TRACKING ====================
@@ -191,6 +205,23 @@ object UserPreferences {
     private fun saveViewedTransactionIds(context: Context, ids: Set<Int>) {
         getPrefs(context).edit()
             .putString(KEY_VIEWED_TRANSACTION_IDS, ids.joinToString(","))
+            .apply()
+    }
+
+    // ==================== BUDGET ALERTS ====================
+
+    /**
+     * Dismiss a budget alert
+     */
+    fun dismissBudgetAlert(context: Context, key: String) {
+        val newSet = _dismissedBudgetAlerts.value + key
+        _dismissedBudgetAlerts.value = newSet
+        saveDismissedBudgetAlerts(context, newSet)
+    }
+
+    private fun saveDismissedBudgetAlerts(context: Context, alerts: Set<String>) {
+        getPrefs(context).edit()
+            .putString(KEY_DISMISSED_BUDGET_ALERTS, alerts.joinToString(","))
             .apply()
     }
 

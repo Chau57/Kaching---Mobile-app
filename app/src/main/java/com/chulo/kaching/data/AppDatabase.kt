@@ -11,8 +11,8 @@ import androidx.room.TypeConverters
  * Contains Transaction entity, CategoryLabel for ML training, and Budget for spending limits.
  */
 @Database(
-    entities = [Transaction::class, CategoryLabel::class, Budget::class],
-    version = 5,
+    entities = [Transaction::class, CategoryLabel::class, Budget::class, PendingTransaction::class],
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -21,6 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryLabelDao(): CategoryLabelDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun pendingTransactionDao(): PendingTransactionDao
 
     companion object {
         @Volatile

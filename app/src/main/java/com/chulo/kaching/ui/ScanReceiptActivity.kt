@@ -1,10 +1,15 @@
 package com.chulo.kaching.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -28,6 +33,18 @@ class ScanReceiptActivity : AppCompatActivity() {
     private var imageCapture: ImageCapture? = null
     private lateinit var cameraExecutor: ExecutorService
     
+    // Gallery Launcher
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val bitmap = loadBitmapFromUri(uri)
+            if (bitmap != null) {
+                processImage(bitmap)
+            } else {
+                Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
     companion object {
         private const val PERMISSION_REQUEST_CAMERA = 1002
     }
@@ -49,6 +66,10 @@ class ScanReceiptActivity : AppCompatActivity() {
         
         binding.btnCapture.setOnClickListener {
             captureAndProcess()
+        }
+        
+        binding.btnGallery.setOnClickListener {
+            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
     
@@ -136,6 +157,10 @@ class ScanReceiptActivity : AppCompatActivity() {
     private fun processImage(bitmap: Bitmap) {
         lifecycleScope.launch {
             try {
+                binding.btnCapture.isEnabled = false
+                binding.btnGallery.isEnabled = false
+                binding.tvStatus.text = "Extracting text..."
+                
                 // Fix: Move heavy OCR processing to background thread
                 val transaction = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val app = application as KachingApplication
@@ -143,24 +168,38 @@ class ScanReceiptActivity : AppCompatActivity() {
                 }
                 
                 if (transaction != null) {
-                    // Save transaction
-                    val app = application as KachingApplication
-                    app.repository.insert(transaction)
-                    
-                    Toast.makeText(
-                        this@ScanReceiptActivity,
-                        "Added: ${transaction.content} - ${transaction.amount}đ",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // Instead of saving, open AddExpenseActivity with pre-filled details
+                    val intent = Intent(this@ScanReceiptActivity, AddExpenseActivity::class.java).apply {
+                        putExtra(AddExpenseActivity.EXTRA_AMOUNT, transaction.amount)
+                        putExtra(AddExpenseActivity.EXTRA_NOTE, "${transaction.content} (${transaction.category})")
+                        putExtra(AddExpenseActivity.EXTRA_CATEGORY, transaction.category)
+                        putExtra(AddExpenseActivity.EXTRA_IS_EXPENSE, true)
+                        // Pass -1 to indicate new transaction
+                        putExtra(AddExpenseActivity.EXTRA_TRANSACTION_ID, -1)
+                    }
+                    startActivity(intent)
                     finish()
                 } else {
                     binding.btnCapture.isEnabled = true
+                    binding.btnGallery.isEnabled = true
                     binding.tvStatus.text = "No amount found. Try again."
                 }
             } catch (e: Exception) {
                 binding.btnCapture.isEnabled = true
+                binding.btnGallery.isEnabled = true
                 binding.tvStatus.text = "Error: ${e.message}"
             }
+        }
+    }
+
+    private fun loadBitmapFromUri(uri: Uri): Bitmap? {
+        return try {
+            contentResolver.openInputStream(uri)?.use { inputStream ->
+                BitmapFactory.decodeStream(inputStream)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
         }
     }
     

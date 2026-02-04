@@ -3,6 +3,8 @@ package com.chulo.kaching.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.chulo.kaching.data.BudgetRepository
+import com.chulo.kaching.data.PendingTransactionRepository
 import com.chulo.kaching.data.Transaction
 import com.chulo.kaching.data.TransactionRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,9 +17,13 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel for Dashboard Fragment.
- * Provides balance, spending, and transaction data.
+ * Provides balance, spending, transaction data, and notifications.
  */
-class DashboardViewModel(private val repository: TransactionRepository) : ViewModel() {
+class DashboardViewModel(
+    private val repository: TransactionRepository,
+    private val budgetRepository: BudgetRepository? = null,
+    private val pendingRepository: PendingTransactionRepository? = null
+) : ViewModel() {
     
     val totalBalance: StateFlow<Long> = repository.totalBalance
         .stateIn(viewModelScope, SharingStarted.Lazily, 0L)
@@ -49,37 +55,85 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
-    // New Transactions Badge Count
-    private val _lastViewedTimestamp = MutableStateFlow(0L)
-    private val _viewedTransactionIds = MutableStateFlow<Set<Int>>(emptySet())
+    // ==================== NOTIFICATIONS LOGIC ====================
 
-    val newTransactionsCount: StateFlow<Int> = combine(
+    sealed class NotificationUiModel {
+        data class PendingItem(val pendingTransaction: com.chulo.kaching.data.PendingTransaction) : NotificationUiModel()
+        data class BudgetAlertItem(
+            val category: String, 
+            val spent: Long, 
+            val limit: Long, 
+            val key: String
+        ) : NotificationUiModel()
+    }
+
+    private val _dismissedBudgetAlerts = MutableStateFlow<Set<String>>(emptySet())
+
+    // Combine flows for notifications
+    val notifications: StateFlow<List<NotificationUiModel>> = combine(
+        pendingRepository?.getAllPendingFlow() ?: kotlinx.coroutines.flow.flowOf(emptyList()),
+        budgetRepository?.allBudgets ?: kotlinx.coroutines.flow.flowOf(emptyList()),
         repository.allTransactions,
-        _lastViewedTimestamp,
-        _viewedTransactionIds
-    ) { transactions, lastViewed, viewedIds ->
-        transactions.count { it.timestamp > lastViewed && it.id !in viewedIds }
-    }.stateIn(viewModelScope, SharingStarted.Lazily, 0)
+        _dismissedBudgetAlerts
+    ) { arrayOfValues ->
+        // Safe casting from the array of values provided by combine(vararg)
+        @Suppress("UNCHECKED_CAST")
+        val pendingList = arrayOfValues[0] as List<com.chulo.kaching.data.PendingTransaction>
+        @Suppress("UNCHECKED_CAST")
+        val budgets = arrayOfValues[1] as List<com.chulo.kaching.data.Budget>
+        @Suppress("UNCHECKED_CAST")
+        val transactions = arrayOfValues[2] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val dismissedKeys = arrayOfValues[3] as Set<String>
 
-    /**
-     * Update the last viewed timestamp (called when NewTransactionsScreen is opened)
-     */
-    fun updateLastViewedTimestamp(timestamp: Long) {
-        _lastViewedTimestamp.value = timestamp
+        val items = mutableListOf<NotificationUiModel>()
+
+        // 1. Pending Transactions
+        items.addAll(pendingList.map { NotificationUiModel.PendingItem(it) })
+
+        // 2. Budget Alerts
+        val currentMonth = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        
+        // Calculate spending per category for current month
+        val categorySpending = transactions
+            .filter { hasTransactionInMonth(it.timestamp, currentMonth, currentYear) && it.isExpense }
+            .groupBy { it.category }
+            .mapValues { entry -> entry.value.sumOf { it.amount } }
+
+        budgets.forEach { budget ->
+            val spent = categorySpending[budget.categoryId] ?: 0L
+            if (spent > budget.monthlyBudget) {
+                // Generate key for this alert: category_month_year
+                val key = "${budget.categoryId}_${currentMonth}_${currentYear}"
+                
+                if (key !in dismissedKeys) {
+                    items.add(NotificationUiModel.BudgetAlertItem(
+                        category = budget.categoryId,
+                        spent = spent,
+                        limit = budget.monthlyBudget,
+                        key = key
+                    ))
+                }
+            }
+        }
+
+        items
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val notificationCount: StateFlow<Int> = notifications
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    fun updateDismissedBudgetAlerts(alerts: Set<String>) {
+        _dismissedBudgetAlerts.value = alerts
     }
-
-    /**
-     * Update the viewed transaction IDs set
-     */
-    fun updateViewedTransactionIds(ids: Set<Int>) {
-        _viewedTransactionIds.value = ids
-    }
-
-    /**
-     * Refresh the new transactions count by setting current timestamp
-     */
-    fun markTransactionsAsViewed() {
-        _lastViewedTimestamp.value = System.currentTimeMillis()
+    
+    private fun hasTransactionInMonth(timestamp: Long, month: Int, year: Int): Boolean {
+        val calendar = java.util.Calendar.getInstance()
+        calendar.timeInMillis = timestamp
+        return calendar.get(java.util.Calendar.MONTH) == month && 
+               calendar.get(java.util.Calendar.YEAR) == year
     }
 
     fun adjustBalance(type: com.chulo.kaching.data.WalletType, newBalance: Long) {
@@ -103,16 +157,36 @@ class DashboardViewModel(private val repository: TransactionRepository) : ViewMo
             }
         }
     }
+
+    fun approveTransaction(pending: com.chulo.kaching.data.PendingTransaction) {
+        viewModelScope.launch {
+            pendingRepository?.approveTransaction(pending)
+        }
+    }
+
+    fun rejectTransaction(pending: com.chulo.kaching.data.PendingTransaction) {
+        viewModelScope.launch {
+            pendingRepository?.rejectTransaction(pending)
+        }
+    }
+
+    fun dismissBudgetAlert(context: android.content.Context, key: String) {
+        com.chulo.kaching.util.UserPreferences.dismissBudgetAlert(context, key)
+    }
 }
 
 /**
  * Factory for creating DashboardViewModel with repository dependency.
  */
-class DashboardViewModelFactory(private val repository: TransactionRepository) : ViewModelProvider.Factory {
+class DashboardViewModelFactory(
+    private val repository: TransactionRepository,
+    private val budgetRepository: BudgetRepository? = null,
+    private val pendingRepository: PendingTransactionRepository? = null
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(DashboardViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return DashboardViewModel(repository) as T
+            return DashboardViewModel(repository, budgetRepository, pendingRepository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
