@@ -45,6 +45,11 @@ class KachingApplication : Application() {
         CategoryClassifierManager(this, categoryLabelDao)
     }
 
+    /** Pending Transaction Repository */
+    val pendingRepository: com.chulo.kaching.data.PendingTransactionRepository by lazy {
+        com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), database.transactionDao())
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this

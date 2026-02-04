@@ -506,6 +506,42 @@ fun ScanReceiptContent(
     var isProcessing by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     
+    // Gallery Launcher
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val bitmap = loadBitmapFromUri(context, uri)
+            if (bitmap != null) {
+                isProcessing = true
+                statusText = "Extracting text..."
+                
+                scope.launch {
+                    try {
+                        val app = context.applicationContext as KachingApplication
+                        // Move OCR to background
+                        val transaction = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                           OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
+                        }
+                        
+                        if (transaction != null) {
+                            if (shouldAutoSave) {
+                                app.repository.insert(transaction)
+                            }
+                            onTransactionAdded(transaction.content, transaction.amount)
+                        } else {
+                            statusText = "No amount found. Try again."
+                            isProcessing = false
+                        }
+                    } catch (e: Exception) {
+                        statusText = "Error: ${e.message}"
+                        isProcessing = false
+                    }
+                }
+            } else {
+                statusText = "Failed to load image"
+            }
+        }
+    }
+    
     // Permission launcher
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -586,21 +622,22 @@ fun ScanReceiptContent(
                         modifier = Modifier.fillMaxSize()
                     )
                     
-                    // Receipt guide overlay
+                    // Receipt guide overlay (Cleaner)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(32.dp),
+                            .padding(24.dp),
                             contentAlignment = Alignment.Center
                     ) {
+                        // Corners only or clearer frame
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.9f)
-                                .fillMaxHeight(0.8f)
+                                .fillMaxHeight(0.75f)
                                 .border(
-                                    width = 3.dp,
-                                    color = Mint.copy(alpha = 0.8f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    width = 2.dp,
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(24.dp)
                                 )
                         )
                     }
@@ -645,85 +682,130 @@ fun ScanReceiptContent(
         
         Spacer(modifier = Modifier.height(16.dp))
         
-        // Capture Button
-        Button(
-            onClick = {
-                val capture = imageCapture ?: return@Button
-                isProcessing = true
-                statusText = "Processing..."
+        // Actions Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Gallery Button
+            FilledTonalIconButton(
+                onClick = { 
+                    pickMedia.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    ) 
+                },
+                modifier = Modifier.size(56.dp),
+                enabled = !isProcessing,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = Color.White,
+                    contentColor = TextPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PhotoLibrary,
+                    contentDescription = "Gallery",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(32.dp))
+            
+            // Capture Button (Large)
+            Box(
+                contentAlignment = Alignment.Center
+            ) {
+                // Outer ring
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .border(3.dp, Mint, CircleShape)
+                )
                 
-                capture.takePicture(
-                    ContextCompat.getMainExecutor(context),
-                    object : ImageCapture.OnImageCapturedCallback() {
-                        override fun onCaptureSuccess(image: ImageProxy) {
-                            scope.launch {
-                                try {
-                                    val bitmap = image.toBitmap()
-                                    image.close()
-                                    
-                                    val app = context.applicationContext as KachingApplication
-                                    val transaction = OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
-                                    if (transaction != null) {
-                                        if (shouldAutoSave) {
-                                            app.repository.insert(transaction)
+                Button(
+                    onClick = {
+                        val capture = imageCapture ?: return@Button
+                        isProcessing = true
+                        statusText = "Processing..."
+                        
+                        capture.takePicture(
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageCapturedCallback() {
+                                override fun onCaptureSuccess(image: ImageProxy) {
+                                    scope.launch {
+                                        try {
+                                            val bitmap = image.toBitmap()
+                                            image.close()
+                                            
+                                            val app = context.applicationContext as KachingApplication
+                                            val transaction = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                               OCREngine.processReceiptImage(bitmap, app.categoryClassifier)
+                                            }
+                                            if (transaction != null) {
+                                                if (shouldAutoSave) {
+                                                    app.repository.insert(transaction)
+                                                }
+                                                onTransactionAdded(transaction.content, transaction.amount)
+                                            } else {
+                                                statusText = "No amount found. Try again."
+                                                isProcessing = false
+                                            }
+                                        } catch (e: Exception) {
+                                            statusText = "Error: ${e.message}"
+                                            isProcessing = false
                                         }
-                                        // Slight delay before closing to show success
-                                        onTransactionAdded(transaction.content, transaction.amount)
-                                    } else {
-                                        statusText = "No amount found. Try again."
-                                        isProcessing = false
                                     }
-                                } catch (e: Exception) {
-                                    statusText = "Error: ${e.message}"
+                                }
+                                
+                                override fun onError(exception: ImageCaptureException) {
+                                    statusText = "Capture failed. Try again."
                                     isProcessing = false
                                 }
                             }
-                        }
-                        
-                        override fun onError(exception: ImageCaptureException) {
-                            statusText = "Capture failed. Try again."
-                            isProcessing = false
-                        }
+                        )
+                    },
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint),
+                    contentPadding = PaddingValues(0.dp),
+                    enabled = hasPermission && !isProcessing
+                ) {
+                    if (isProcessing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = "Capture",
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
-                )
-            },
-            enabled = hasPermission && !isProcessing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Mint)
-        ) {
-            if (isProcessing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = Color.White
-                )
-            } else {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_custom_camera),
-                    contentDescription = null,
-                    tint = Color.Unspecified, 
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    "Capture Receipt",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                }
             }
+            
+            Spacer(modifier = Modifier.width(32.dp))
+            
+            // Placeholder for symmetry or flash toggle (Invisible for now)
+            Spacer(modifier = Modifier.size(56.dp))
         }
         
-        Spacer(modifier = Modifier.height(12.dp))
-        
-        // Hint
+        // Tip text at the very bottom
         Text(
-            text = "Tip: Make sure the total amount is visible",
-            fontSize = 13.sp,
+            text = "Tip: Make sure amount is visible",
+            fontSize = 12.sp,
             color = TextHint,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
+
     }
 }
 
@@ -733,4 +815,15 @@ private fun ImageProxy.toBitmap(): Bitmap {
     val bytes = ByteArray(buffer.remaining())
     buffer.get(bytes)
     return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+}
+
+private fun loadBitmapFromUri(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            android.graphics.BitmapFactory.decodeStream(inputStream)
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
 }

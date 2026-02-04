@@ -80,7 +80,25 @@ class AddExpenseActivity : AppCompatActivity() {
                     WalletType.valueOf(intent.getStringExtra(EXTRA_WALLET_TYPE) ?: "CASH")
                 } catch (e: Exception) { WalletType.CASH }
             )
-        } else null
+        } else {
+            // Check for pre-filled data (e.g. from OCR/Voice) for NEW transactions
+            val preFilledAmount = intent.getLongExtra(EXTRA_AMOUNT, 0)
+            val preFilledNote = intent.getStringExtra(EXTRA_NOTE)
+            
+            if (preFilledAmount > 0 || preFilledNote?.isNotEmpty() == true) {
+                EditTransactionData(
+                    id = 0, // 0 indicates new transaction
+                    amount = preFilledAmount,
+                    note = preFilledNote ?: "",
+                    categoryId = mapCategoryNameToId(intent.getStringExtra(EXTRA_CATEGORY) ?: "General"),
+                    isExpense = intent.getBooleanExtra(EXTRA_IS_EXPENSE, true),
+                    timestamp = System.currentTimeMillis(),
+                    walletType = WalletType.CASH
+                )
+            } else {
+                null
+            }
+        }
 
         setContent {
             val externalCategory by selectedCategoryFromPicker
