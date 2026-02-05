@@ -131,11 +131,20 @@ fun MainScreen() {
             }
             
             composable("new_transactions") {
-                NewTransactionsScreen(
-                    onBack = { navController.popBackStack() },
-                    onMarkAsViewed = {
-                        // The screen handles marking as viewed internally
-                    }
+                val app = context.applicationContext as KachingApplication
+                val viewModel: DashboardViewModel = viewModel(
+                    factory = DashboardViewModelFactory(app.repository, app.budgetRepository, app.pendingRepository)
+                )
+                val notifications by viewModel.notifications.collectAsState()
+                val pendingTransactions = notifications
+                    .filterIsInstance<DashboardViewModel.NotificationUiModel.PendingItem>()
+                    .map { it.pendingTransaction }
+                
+                PendingTransactionsScreen(
+                    pendingTransactions = pendingTransactions,
+                    onApprove = { pending -> viewModel.approveTransaction(pending) },
+                    onReject = { pending -> viewModel.rejectTransaction(pending) },
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -440,9 +449,6 @@ fun DashboardScreenWithViewModel(
     LaunchedEffect(Unit) {
         com.chulo.kaching.util.UserPreferences.init(context)
     }
-
-    // Listen to viewed transaction IDs changes - Legacy logic removed
-    // We only need to observe changes if we were highlighting history, but now we use actionable notifications
 
     // Get last viewed timestamp for isNew calculation
     val lastViewedTimestamp = remember {

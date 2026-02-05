@@ -57,6 +57,16 @@
         <item name="android:windowBackground">@drawable/bg_voice_gradient</item>
     </style>
 
+    <!-- Dialog Overlay Theme for Transaction Approval -->
+    <style name="Theme.Kaching.DialogOverlay" parent="Theme.Kaching">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+
+
     <!-- Card Styles -->
     <style name="Widget.Kaching.Card" parent="Widget.Material3.CardView.Elevated">
         <item name="cardCornerRadius">@dimen/card_corner_radius</item>

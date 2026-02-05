@@ -77,6 +77,17 @@
             android:exported="false"
             android:theme="@style/Theme.Kaching" />
 
+        <!-- Transaction Approval Dialog Activity -->
+        <activity
+            android:name=".ui.TransactionApprovalActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Kaching.DialogOverlay"
+            android:excludeFromRecents="true"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="" />
+
+
         <!-- SMS Receiver -->
         <receiver
             android:name=".services.SMSReceiver"
