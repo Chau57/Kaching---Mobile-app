@@ -63,21 +63,9 @@ fun SharedTransactionItem(
         categoryInfo?.name ?: transaction.title
     } else transaction.title
     
-    // Card with optional highlighting border for new transactions
+    // Card for transaction item
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (transaction.isNew) {
-                    Modifier.border(
-                        width = 2.dp,
-                        color = NewTransactionHighlightColor,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            ),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = Color.White),
