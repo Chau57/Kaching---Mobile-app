@@ -42,6 +42,7 @@ import com.chulo.kaching.util.UserPreferences
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.chulo.kaching.data.AuthRepository
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,6 +58,10 @@ fun SettingsScreen() {
     // AI Status State
     var aiStatusText by remember { mutableStateOf("Loading...") }
     val app = context.applicationContext as KachingApplication
+    
+    // Auth Repository for logout
+    val authRepository = remember { AuthRepository() }
+    var showLogoutDialog by remember { mutableStateOf(false) }
     
     // User profile from preferences
     val displayName by UserPreferences.displayName.collectAsState()
@@ -553,8 +558,7 @@ fun SettingsScreen() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
-                    Toast.makeText(context, "Logout clicked!", Toast.LENGTH_SHORT).show()
-                    // TODO: Implement actual logout logic
+                    showLogoutDialog = true
                 },
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF5F5)),
@@ -581,6 +585,45 @@ fun SettingsScreen() {
                     color = Color(0xFFE53935)
                 )
             }
+        }
+        
+        // Logout Confirmation Dialog
+        if (showLogoutDialog) {
+            AlertDialog(
+                onDismissRequest = { showLogoutDialog = false },
+                title = {
+                    Text(
+                        text = "Log Out",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text("Are you sure you want to log out of your account?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                authRepository.signOut()
+                                showLogoutDialog = false
+                                Toast.makeText(context, "Logged out", Toast.LENGTH_SHORT).show()
+                                // The MainActivity will automatically navigate to login
+                                // because the session status will change to NotAuthenticated
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE53935)
+                        )
+                    ) {
+                        Text("Log Out")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showLogoutDialog = false }) {
+                        Text("Cancel", color = Color.Gray)
+                    }
+                }
+            )
         }
         
         Spacer(modifier = Modifier.height(16.dp))

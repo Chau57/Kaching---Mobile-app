@@ -1,13 +1,17 @@
 package com.chulo.kaching.services
 
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.chulo.kaching.KachingApplication
-import com.chulo.kaching.data.Transaction
-import com.chulo.kaching.data.TransactionRepository
+import com.chulo.kaching.data.PendingTransaction
+import com.chulo.kaching.data.PendingTransactionRepository
 import com.chulo.kaching.logic.CategoryClassifierManager
 import com.chulo.kaching.logic.ParsingEngine
+import com.chulo.kaching.ui.TransactionApprovalActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +19,9 @@ import kotlinx.coroutines.launch
 
 /**
  * NotificationListenerService for banking app notifications.
- * Automatically parses Momo, VCB, Techcombank, VietinBank notifications and saves transactions.
+ * Automatically parses Momo, VCB, Techcombank, VietinBank notifications.
+ * Saves to PENDING transactions for user approval before adding to main list.
+ * Shows an in-app popup dialog to Accept/Decline the transaction.
  * Uses AI (Gemini/TFLite) to classify transaction categories.
  */
 class KachingNotificationService : NotificationListenerService() {
@@ -25,13 +31,14 @@ class KachingNotificationService : NotificationListenerService() {
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var repository: TransactionRepository
+    private lateinit var pendingRepository: PendingTransactionRepository
     private lateinit var categoryClassifier: CategoryClassifierManager
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
         val app = application as KachingApplication
-        repository = app.repository
+        pendingRepository = app.pendingRepository
         categoryClassifier = app.categoryClassifier
         Log.d(TAG, "NotificationListenerService created")
     }
@@ -59,6 +66,8 @@ class KachingNotificationService : NotificationListenerService() {
 
     /**
      * Process transaction with AI classification.
+     * Saves to PENDING transactions for user approval.
+     * Shows an in-app popup dialog for Accept/Decline.
      */
     private suspend fun processTransaction(title: String, text: String, packageName: String) {
         try {
@@ -72,41 +81,79 @@ class KachingNotificationService : NotificationListenerService() {
             Log.d(TAG, "Parsed transaction: amount=${transaction.amount}, content=${transaction.content}")
 
             // Use AI to classify category based on content
-            val classifiedTransaction = classifyTransactionCategory(transaction)
+            val classifiedCategory = classifyTransactionCategory(transaction.content)
 
-            // Save to database
-            val id = repository.insertIfNotDuplicate(classifiedTransaction)
-            if (id > 0) {
-                Log.d(TAG, "Transaction saved with ID: $id, category: ${classifiedTransaction.category}")
+            // Create PendingTransaction for user approval
+            val pendingTransaction = PendingTransaction(
+                amount = transaction.amount,
+                content = transaction.content,
+                category = classifiedCategory ?: transaction.category,
+                timestamp = transaction.timestamp,
+                source = transaction.source,
+                rawBody = "$title\n$text",
+                isExpense = transaction.isExpense,
+                detectedAt = System.currentTimeMillis()
+            )
 
-                // Record for training if AI was used
-                if (classifiedTransaction.content.isNotBlank()) {
-                    categoryClassifier.recordClassification(
-                        inputText = classifiedTransaction.content,
-                        finalCategoryId = getCategoryIdFromName(classifiedTransaction.category),
-                        finalCategoryName = classifiedTransaction.category,
-                        suggestedCategoryId = getCategoryIdFromName(classifiedTransaction.category),
-                        classificationSource = CategoryClassifierManager.ClassificationSource.GEMINI,
-                        confidence = 0.8f
-                    )
-                }
-            } else {
-                Log.d(TAG, "Transaction not saved (duplicate or error)")
+            // Save to pending table and get the inserted ID
+            val insertedId = pendingRepository.addPending(pendingTransaction)
+            Log.d(TAG, "Transaction saved to PENDING with ID: $insertedId, category: ${pendingTransaction.category}")
+
+            // Show in-app approval dialog (must run on main thread)
+            mainHandler.post {
+                showApprovalDialog(
+                    transactionId = insertedId.toInt(),
+                    amount = pendingTransaction.amount,
+                    content = pendingTransaction.content,
+                    category = pendingTransaction.category,
+                    isExpense = pendingTransaction.isExpense,
+                    timestamp = pendingTransaction.timestamp
+                )
             }
+
         } catch (e: Exception) {
             Log.e(TAG, "Error processing transaction", e)
         }
     }
 
     /**
-     * Classify transaction category using AI.
+     * Launch the in-app approval dialog Activity.
      */
-    private suspend fun classifyTransactionCategory(transaction: Transaction): Transaction {
-        val content = transaction.content
+    private fun showApprovalDialog(
+        transactionId: Int,
+        amount: Long,
+        content: String,
+        category: String,
+        isExpense: Boolean,
+        timestamp: Long
+    ) {
+        try {
+            val intent = Intent(this, TransactionApprovalActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(TransactionApprovalActivity.EXTRA_TRANSACTION_ID, transactionId)
+                putExtra(TransactionApprovalActivity.EXTRA_AMOUNT, amount)
+                putExtra(TransactionApprovalActivity.EXTRA_CONTENT, content)
+                putExtra(TransactionApprovalActivity.EXTRA_CATEGORY, category)
+                putExtra(TransactionApprovalActivity.EXTRA_IS_EXPENSE, isExpense)
+                putExtra(TransactionApprovalActivity.EXTRA_TIMESTAMP, timestamp)
+            }
+            
+            startActivity(intent)
+            Log.d(TAG, "Approval dialog launched for transaction ID: $transactionId")
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show approval dialog", e)
+        }
+    }
 
+    /**
+     * Classify transaction category using AI.
+     * Returns category name or null if classification failed/not confident.
+     */
+    private suspend fun classifyTransactionCategory(content: String): String? {
         // Skip AI classification if content is too short
         if (content.length < 3) {
-            return transaction
+            return null
         }
 
         return try {
@@ -114,37 +161,13 @@ class KachingNotificationService : NotificationListenerService() {
             Log.d(TAG, "AI classification: ${result.categoryId} (${result.confidence}) for: $content")
 
             if (result.isConfident) {
-                // Use AI classified category
-                val categoryName = result.categoryName
-                transaction.copy(category = categoryName)
+                result.categoryName
             } else {
-                // Keep original category from ParsingEngine
-                transaction
+                null
             }
         } catch (e: Exception) {
             Log.e(TAG, "AI classification failed, using default", e)
-            transaction
-        }
-    }
-
-    /**
-     * Convert category name to ID.
-     */
-    private fun getCategoryIdFromName(categoryName: String): String {
-        return when (categoryName) {
-            "Food & Dining" -> "food"
-            "Transport" -> "transport"
-            "Shopping" -> "shopping"
-            "Entertainment" -> "entertainment"
-            "Bills & Utilities" -> "bills"
-            "Health" -> "health"
-            "Education" -> "education"
-            "Travel" -> "travel"
-            "Beauty" -> "beauty"
-            "Gifts" -> "gifts"
-            "Pets" -> "pets"
-            "Family" -> "family"
-            else -> "general"
+            null
         }
     }
     
@@ -152,3 +175,4 @@ class KachingNotificationService : NotificationListenerService() {
         // Not needed for our use case
     }
 }
+

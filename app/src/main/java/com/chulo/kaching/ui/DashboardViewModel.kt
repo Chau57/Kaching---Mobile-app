@@ -170,6 +170,14 @@ class DashboardViewModel(
         }
     }
 
+    fun approveAllTransactions() {
+        viewModelScope.launch {
+            pendingRepository?.getAllPending()?.forEach { pending ->
+                pendingRepository.approveTransaction(pending)
+            }
+        }
+    }
+
     fun dismissBudgetAlert(context: android.content.Context, key: String) {
         com.chulo.kaching.util.UserPreferences.dismissBudgetAlert(context, key)
     }

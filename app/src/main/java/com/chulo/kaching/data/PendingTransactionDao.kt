@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PendingTransactionDao {
     @Insert
-    suspend fun insert(pendingTransaction: PendingTransaction)
+    suspend fun insert(pendingTransaction: PendingTransaction): Long
 
     @Delete
     suspend fun delete(pendingTransaction: PendingTransaction)

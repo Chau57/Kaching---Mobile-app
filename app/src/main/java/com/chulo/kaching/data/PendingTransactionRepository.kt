@@ -50,8 +50,9 @@ class PendingTransactionRepository(
     
     /**
      * Add a transaction to pending state (e.g. from SMS receiver).
+     * Returns the inserted row ID.
      */
-    suspend fun addPending(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
+    suspend fun addPending(pendingTransaction: PendingTransaction): Long = withContext(Dispatchers.IO) {
         pendingDao.insert(pendingTransaction)
     }
 }

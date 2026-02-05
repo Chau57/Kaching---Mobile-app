@@ -3,6 +3,9 @@
     <!-- App Name -->
     <string name="app_name">Kaching</string>
     
+    <!-- Google Sign-In - Replace with your OAuth 2.0 Web Client ID from Google Cloud Console -->
+    <string name="default_web_client_id">YOUR_WEB_CLIENT_ID.apps.googleusercontent.com</string>
+    
     <!-- Navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_smart_add">Smart Add</string>
