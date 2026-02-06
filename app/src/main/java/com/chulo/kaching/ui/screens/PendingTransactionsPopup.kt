@@ -229,7 +229,7 @@ private fun PendingTransactionCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = BackgroundGray100),
+        colors = CardDefaults.cardColors(containerColor =  BackgroundGray100),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
