@@ -568,7 +568,7 @@ fun AddExpenseScreen(
                             if (p3 != null && p3.id != items.firstOrNull()?.id && p3.id != items.getOrNull(1)?.id) items.add(p3)
                             
                             // Slot 4: Always "Other"
-                            items.add(CategoryItem("action_more", "Other", R.drawable.ic_cat_grid, Color.Gray))
+                            items.add(CategoryItem("action_more", "Other", R.drawable.ic_cat_grid, color = Color.Gray))
                             
                             items
                         }

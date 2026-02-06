@@ -62,7 +62,66 @@ class SyncManager(
 ) {
     private val supabase = SupabaseModule.client
 
-    private val prefs = database.openHelper.writableDatabase.path?.let {
+    // DTOs for Remote Data to handle serialization mismatches if any, 
+    // or direct usage of Entities if annotations allow.
+    // For simplicity, we assume we map Entities to DTOs or modify Entities to be Serializable.
+    // Here we define lightweight DTOs for Supabase interaction.
+
+    @Serializable
+    data class RemoteTransaction(
+        val id: String? = null, // Supabase UUID
+        @SerialName("user_id") val userId: String,
+        val amount: Long,
+        val content: String,
+        val category: String,
+        val timestamp: Long,
+        val source: String, // String representation of enum
+        @SerialName("raw_body") val rawBody: String?,
+        @SerialName("is_expense") val isExpense: Boolean,
+        @SerialName("updated_at") val updatedAt: Long,
+        @SerialName("is_deleted") val isDeleted: Boolean
+    )
+
+    @Serializable
+    data class RemoteCategoryLabel(
+        val id: String? = null,
+        @SerialName("user_id") val userId: String,
+        @SerialName("input_text") val inputText: String,
+        @SerialName("category_id") val categoryId: String,
+        @SerialName("category_name") val categoryName: String,
+        @SerialName("label_source") val labelSource: String,
+        @SerialName("gemini_confidence") val geminiConfidence: Float?,
+        @SerialName("user_confirmed") val userConfirmed: Boolean,
+        val timestamp: Long,
+        @SerialName("updated_at") val updatedAt: Long,
+        @SerialName("is_deleted") val isDeleted: Boolean
+    )
+
+    @Serializable
+    data class GlobalTrainingLabel(
+        @SerialName("input_text") val inputText: String,
+        @SerialName("category_id") val categoryId: String,
+        @SerialName("category_name") val categoryName: String,
+        @SerialName("label_source") val labelSource: String,
+        @SerialName("gemini_confidence") val geminiConfidence: Float?,
+        val timestamp: Long
+    )
+
+    @Serializable
+    data class RemoteCustomCategory(
+        val id: String,
+        @SerialName("user_id") val userId: String,
+        val name: String,
+        @SerialName("icon_res_id") val iconResId: Int = 0,
+        @SerialName("icon_emoji") val iconEmoji: String? = null,
+        @SerialName("is_expense") val isExpense: Boolean,
+        @SerialName("parent_group") val parentGroup: String? = null,
+        @SerialName("color_hex") val colorHex: String = "#9E9E9E",
+        @SerialName("created_at") val createdAt: Long,
+        @SerialName("is_deleted") val isDeleted: Boolean = false
+    )
+
+    private val prefs = database.openHelper.writableDatabase.path?.let { 
         // Hacky way to get context or just pass it? 
         // Pass context in constructor is better.
     }
@@ -389,4 +448,69 @@ class SyncManager(
 
         return true
     }
+
+    /**
+     * Sync custom categories between local Room and Supabase.
+     */
+    suspend fun syncCustomCategories(context: android.content.Context) = withContext(Dispatchers.IO) {
+        val userId = authRepository.currentUserId ?: return@withContext
+        val dao = database.customCategoryDao()
+
+        // 1. PUSH local custom categories to Supabase
+        try {
+            val localCategories = dao.getAllSync()
+            localCategories.forEach { local ->
+                try {
+                    val remote = RemoteCustomCategory(
+                        id = local.id,
+                        userId = userId,
+                        name = local.name,
+                        iconResId = local.iconResId,
+                        iconEmoji = local.iconEmoji,
+                        isExpense = local.isExpense,
+                        parentGroup = local.parentGroup,
+                        colorHex = local.colorHex,
+                        createdAt = local.createdAt,
+                        isDeleted = local.isDeleted
+                    )
+                    supabase.from("custom_categories").upsert(remote)
+                } catch (e: Exception) {
+                    Log.e("Sync", "Failed to push custom category ${local.id}", e)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("Sync", "Failed to get local custom categories", e)
+        }
+
+        // 2. PULL remote custom categories
+        try {
+            val remoteCategories = supabase.from("custom_categories")
+                .select(columns = Columns.ALL) {
+                    filter { eq("user_id", userId) }
+                }.decodeList<RemoteCustomCategory>()
+
+            remoteCategories.forEach { remote ->
+                val existing = dao.getByIdSync(remote.id)
+                if (existing == null) {
+                    dao.insert(
+                        CustomCategory(
+                            id = remote.id,
+                            name = remote.name,
+                            iconResId = remote.iconResId,
+                            iconEmoji = remote.iconEmoji,
+                            isExpense = remote.isExpense,
+                            parentGroup = remote.parentGroup,
+                            colorHex = remote.colorHex,
+                            createdAt = remote.createdAt,
+                            userId = userId,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("Sync", "Failed to pull custom categories", e)
+        }
+    }
 }
+
