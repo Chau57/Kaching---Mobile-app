@@ -506,9 +506,7 @@ fun AnalyticsScreen() {
                 )
             }
         
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-        
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+
         
         // ============== CATEGORY LIST ==============
         if (processedCategoryTotals.isEmpty()) {
@@ -1246,19 +1244,20 @@ fun DonutChartCard(
     // Fixed large donut chart size - the donut itself is 85dp radius with ~47dp stroke
     val fixedDonutSize = 220.dp
 
-    // Calculate required height for labels - each label is approximately 36dp tall with spacing
+    // Calculate required height for labels - each label needs space for icon row + name text
     val categoryCount = categoryTotals.size
     val leftSideCount = chartDataList.count { it.isLeftSide }
     val rightSideCount = categoryCount - leftSideCount
     val maxItemsPerSide = maxOf(leftSideCount, rightSideCount)
 
-    // Each label item is approximately 40dp (icon row + name text + spacing)
-    val labelItemHeight = 40.dp
-    val labelSpacing = 4.dp
+    // Each label item is approximately 56dp (icon row ~26dp + name text ~18dp + padding/spacing)
+    // Increased to ensure labels are not cut off
+    val labelItemHeight = 56.dp
+    val labelSpacing = 6.dp
     val requiredLabelHeight = (maxItemsPerSide * labelItemHeight.value + (maxItemsPerSide - 1).coerceAtLeast(0) * labelSpacing.value).dp
 
-    // Chart height is the maximum of fixed donut size and required label space
-    val chartHeight = maxOf(fixedDonutSize, requiredLabelHeight + 32.dp)
+    // Chart height is the maximum of fixed donut size and required label space, with extra padding
+    val chartHeight = maxOf(fixedDonutSize, requiredLabelHeight + 80.dp)
 
     // 2. Render Layout
     val gradientBrush = Brush.horizontalGradient(
@@ -1477,10 +1476,10 @@ fun DonutChartCustomLayout(
              // Dynamic sizing based on number of items
              val maxItemsPerSide = maxOf(leftItems.size, rightItems.size)
              val spacingDp = when {
-                 maxItemsPerSide <= 2 -> 6.dp
-                 maxItemsPerSide <= 3 -> 3.dp
-                 maxItemsPerSide <= 4 -> 1.dp
-                 else -> 0.dp
+                 maxItemsPerSide <= 2 -> 8.dp
+                 maxItemsPerSide <= 3 -> 5.dp
+                 maxItemsPerSide <= 4 -> 3.dp
+                 else -> 2.dp
              }
              val verticalSpacing = with(density) { spacingDp.toPx() }
 
@@ -1531,7 +1530,7 @@ fun ChartLabelItem(
     Column(
         horizontalAlignment = horizontalAlignment,
         modifier = Modifier
-            .widthIn(max = 85.dp)
+            .widthIn(max = 100.dp)
             .clickable { onClick() }
     ) {
         Row(

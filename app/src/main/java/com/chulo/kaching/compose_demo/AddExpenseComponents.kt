@@ -20,7 +20,13 @@ import com.chulo.kaching.R
 import com.chulo.kaching.data.WalletType
 
 @Composable
-fun TypeToggle(isExpense: Boolean, onTypeChange: (Boolean) -> Unit) {
+fun TypeToggle(
+    isExpense: Boolean,
+    onTypeChange: (Boolean) -> Unit,
+    isEnabled: Boolean = true
+) {
+    val disabledAlpha = if (isEnabled) 1f else 0.6f
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -33,15 +39,15 @@ fun TypeToggle(isExpense: Boolean, onTypeChange: (Boolean) -> Unit) {
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (isExpense) Expense else Color.Transparent)
-                .clickable { onTypeChange(true) }
+                .background(if (isExpense) Expense.copy(alpha = disabledAlpha) else Color.Transparent)
+                .then(if (isEnabled) Modifier.clickable { onTypeChange(true) } else Modifier)
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Expense",
-                    color = if (isExpense) Color.White else TextSecondary,
+                    color = if (isExpense) Color.White else TextSecondary.copy(alpha = disabledAlpha),
                     fontWeight = if (isExpense) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 14.sp
                 )
@@ -53,15 +59,15 @@ fun TypeToggle(isExpense: Boolean, onTypeChange: (Boolean) -> Unit) {
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (!isExpense) Income else Color.Transparent)
-                .clickable { onTypeChange(false) }
+                .background(if (!isExpense) Income.copy(alpha = disabledAlpha) else Color.Transparent)
+                .then(if (isEnabled) Modifier.clickable { onTypeChange(false) } else Modifier)
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Income",
-                    color = if (!isExpense) Color.White else TextSecondary,
+                    color = if (!isExpense) Color.White else TextSecondary.copy(alpha = disabledAlpha),
                     fontWeight = if (!isExpense) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 14.sp
                 )

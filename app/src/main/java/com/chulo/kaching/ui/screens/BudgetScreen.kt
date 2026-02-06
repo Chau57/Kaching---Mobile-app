@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -23,8 +25,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,7 @@ fun BudgetScreen(
     // Initialize with existing budget if in edit mode
     var budgetText by remember { mutableStateOf(if (isEditMode) existingBudget.toString() else "0") }
     var isBudgetFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     val maxSpending = monthlySpendingData.maxOfOrNull { it.second } ?: 1L
 
@@ -206,7 +211,15 @@ fun BudgetScreen(
                             Text("0", color = TextHint, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         },
                         suffix = { Text("đ", color = Expense, fontSize = 20.sp) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                            }
+                        ),
                         textStyle = androidx.compose.ui.text.TextStyle(
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
@@ -214,7 +227,12 @@ fun BudgetScreen(
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            cursorColor = Expense,
+                            selectionColors = TextSelectionColors(
+                                handleColor = Expense,
+                                backgroundColor = Expense.copy(alpha = 0.3f)
+                            )
                         ),
                         singleLine = true
                     )

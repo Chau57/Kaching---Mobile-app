@@ -55,7 +55,7 @@ data class BottomNavItem(
 )
 
 @Composable
-fun MainScreen() {
+fun MainScreen(onLogout: () -> Unit = {}) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -172,7 +172,7 @@ fun MainScreen() {
             }
 
             composable("settings") {
-                SettingsScreen()
+                SettingsScreen(onLogout = onLogout)
             }
             
 

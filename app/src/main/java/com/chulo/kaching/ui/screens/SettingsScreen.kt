@@ -46,7 +46,7 @@ import com.chulo.kaching.data.AuthRepository
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onLogout: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     
@@ -501,7 +501,7 @@ fun SettingsScreen() {
                         Toast.makeText(context, "Find 'Kaching' and enable it", Toast.LENGTH_LONG).show()
                     }
                 )
-                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                HorizontalDivider(color = Color.Gray.copy(alpha = 0.1f))
                 
                 SettingsItem(
                     icon = Icons.Outlined.Language,
@@ -512,7 +512,7 @@ fun SettingsScreen() {
                         Toast.makeText(context, "Language switch requires restart (Not fully impl in Compose demo)", Toast.LENGTH_SHORT).show()
                     }
                 )
-                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                HorizontalDivider(color = Color.Gray.copy(alpha = 0.1f))
                 
                 SettingsItem(
                     icon = Icons.Outlined.SmartToy,
@@ -541,7 +541,7 @@ fun SettingsScreen() {
                     subtitle = "Version 1.0.0",
                     onClick = {}
                 )
-                Divider(color = Color.Gray.copy(alpha = 0.1f))
+                HorizontalDivider(color = Color.Gray.copy(alpha = 0.1f))
                 SettingsItem(
                     icon = Icons.Outlined.Policy,
                     title = "Privacy Policy",
@@ -609,6 +609,7 @@ fun SettingsScreen() {
                                 Toast.makeText(context, "Logged out", Toast.LENGTH_SHORT).show()
                                 // The MainActivity will automatically navigate to login
                                 // because the session status will change to NotAuthenticated
+                                onLogout()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(

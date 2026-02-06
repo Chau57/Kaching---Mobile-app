@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,9 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +70,7 @@ fun AddExpenseScreen(
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
     var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
-    var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "") }
+    var amount by remember { mutableStateOf(initialEditData?.amount?.toString() ?: "0") }
     var note by remember { mutableStateOf(initialEditData?.note ?: "") }
     var isAmountFocused by remember { mutableStateOf(false) }
 
@@ -117,12 +121,12 @@ fun AddExpenseScreen(
     val scrollState = rememberScrollState()
     val isEditMode = initialEditData != null
     val context = LocalContext.current
-    
+    val focusManager = LocalFocusManager.current
+
     // Theme colors
-    val ExpensePink = Color(0xFFE91E63) // Pink for Expense
-    val IncomeGreen = Color(0xFF4CAF50) // Green for Income
-    val themeColor = if (isExpense) ExpensePink else IncomeGreen
-    
+    // Theme color based on type - use standard Expense red color
+    val themeColor = if (isExpense) Expense else Income
+
     // Update category when switching tabs - but NOT on initial load in edit mode
     var hasUserSwitchedTab by remember { mutableStateOf(false) }
     LaunchedEffect(isExpense) {
@@ -239,7 +243,7 @@ fun AddExpenseScreen(
             ) {
                 Button(
                     onClick = {
-                        val amountValue = amount.toLongOrNull() ?: 0L
+                        val amountValue = amount.replace(",", "").toLongOrNull() ?: 0L
                         if (amountValue > 0 && selectedCategory != null) {
                             onSave(amountValue, note, selectedCategory!!.id, isExpense, selectedDate, selectedWalletType)
                         }
@@ -250,8 +254,8 @@ fun AddExpenseScreen(
                         .height(52.dp),
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (amount.isNotEmpty()) themeColor else Color(0xFFE0E0E0),
-                        contentColor = if (amount.isNotEmpty()) Color.White else Color(0xFF9E9E9E)
+                        containerColor = if (amount.isNotEmpty() && amount != "0") themeColor else Color(0xFFE0E0E0),
+                        contentColor = if (amount.isNotEmpty() && amount != "0") Color.White else Color(0xFF9E9E9E)
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
@@ -292,12 +296,16 @@ fun AddExpenseScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     val isBalanceAdjustment = selectedCategory?.id == "balance_adjustment"
                     
-                    // Expense / Income toggle - Hidden for Balance Adjustment to prevent category reset
+                    // Expense / Income toggle - Hidden for Balance Adjustment, Disabled in Edit Mode
                     if (!isBalanceAdjustment) {
-                        TypeToggle(isExpense = isExpense, onTypeChange = { newValue ->
-                            hasUserSwitchedTab = true
-                            isExpense = newValue
-                        })
+                        TypeToggle(
+                            isExpense = isExpense,
+                            onTypeChange = { newValue ->
+                                hasUserSwitchedTab = true
+                                isExpense = newValue
+                            },
+                            isEnabled = !isEditMode
+                        )
                     } else {
                         // Hidden as per user request (Nothing shown)
                     }
@@ -315,7 +323,7 @@ fun AddExpenseScreen(
                     
                     // Amount Logic
                     fun formatAmount(value: String): String {
-                        if (value.isEmpty()) return ""
+                        if (value.isEmpty() || value == "0") return ""
                         val cleanString = value.filter { it.isDigit() }
                         return cleanString.toLongOrNull()?.let {
                             java.text.NumberFormat.getNumberInstance(Locale.GERMANY).format(it)
@@ -328,7 +336,7 @@ fun AddExpenseScreen(
                             val clean = input.filter { it.isDigit() }
                             // Limit length to avoid overflow
                             if (clean.length <= 15) {
-                                amount = clean
+                                amount = if (clean.isEmpty()) "0" else clean
                             }
                         },
                         modifier = Modifier
@@ -340,7 +348,15 @@ fun AddExpenseScreen(
                             Text("0", color = TextHint, fontSize = 28.sp, fontWeight = FontWeight.Bold) 
                         },
                         suffix = { Text("đ", color = themeColor, fontSize = 20.sp) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                            }
+                        ),
                         textStyle = LocalTextStyle.current.copy(
                             fontSize = 28.sp, 
                             fontWeight = FontWeight.Bold, 
@@ -348,7 +364,12 @@ fun AddExpenseScreen(
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            cursorColor = themeColor,
+                            selectionColors = TextSelectionColors(
+                                handleColor = themeColor,
+                                backgroundColor = themeColor.copy(alpha = 0.3f)
+                            )
                         ),
                         singleLine = true
                     )
@@ -460,24 +481,29 @@ fun AddExpenseScreen(
                                 Text("*", color = themeColor, fontSize = 13.sp)
                             }
                             
-                            // AI Classify Button (Visible if AI Enabled)
+                            // AI Classify (Auto Label + Manual Button)
                             if (isAIEnabled) {
-                                IconButton(
-                                    onClick = {
-                                        if (note.isBlank()) {
-                                            android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            onRequestClassifyNow(note)
-                                        }
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.AutoAwesome,
-                                        contentDescription = "AI Classify",
-                                        tint = TextSecondary, // SImpler gray color
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                   Text("Auto", fontSize = 12.sp, color = TextSecondary)
+                                   Spacer(Modifier.width(4.dp))
+                                   
+                                    IconButton(
+                                        onClick = {
+                                            if (note.isBlank()) {
+                                                android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                onRequestClassifyNow(note)
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.AutoAwesome,
+                                            contentDescription = "AI Classify",
+                                            tint = themeColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

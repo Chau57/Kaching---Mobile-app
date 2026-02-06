@@ -35,9 +35,23 @@
             android:name=".ui.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.Kaching">
+
+            <!-- App launcher -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- OAuth redirect from Supabase / Google -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="kaching"
+                    android:host="login-callback" />
             </intent-filter>
         </activity>
 

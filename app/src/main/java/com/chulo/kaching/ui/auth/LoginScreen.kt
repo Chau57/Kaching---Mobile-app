@@ -1,6 +1,7 @@
 package com.chulo.kaching.ui.auth
 
 import android.app.Activity
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,8 +16,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -44,9 +47,10 @@ import com.chulo.kaching.compose_demo.*
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import kotlinx.coroutines.launch
 
 /**
- * Login Screen with email/password and Google Sign-In
+ * Login Screen with username/password and Google Sign-In (ID Token)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,9 +63,9 @@ fun LoginScreen(
     val focusManager = LocalFocusManager.current
     
     // Collect state
-    val email by viewModel.email.collectAsState()
+    val username by viewModel.username.collectAsState()
     val password by viewModel.password.collectAsState()
-    val emailError by viewModel.emailError.collectAsState()
+    val usernameError by viewModel.usernameError.collectAsState()
     val passwordError by viewModel.passwordError.collectAsState()
     val authState by viewModel.authState.collectAsState()
     
@@ -91,7 +95,7 @@ fun LoginScreen(
         }
     }
     
-    // Function to start Google Sign-In
+    // Function to start Native Google Sign-In
     fun startGoogleSignIn() {
         try {
             val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -121,6 +125,11 @@ fun LoginScreen(
             }
             else -> {}
         }
+    }
+    
+    // Clear form when entering screen
+    LaunchedEffect(Unit) {
+        viewModel.clearForm()
     }
     
     Box(
@@ -156,15 +165,16 @@ fun LoginScreen(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "$",
-                    fontSize = 48.sp
+                Icon(
+                    imageVector = Icons.Default.AccountBalanceWallet,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(50.dp)
                 )
             }
             
             Spacer(modifier = Modifier.height(24.dp))
             
-            // Welcome Text
             Text(
                 text = "Welcome back!",
                 fontSize = 28.sp,
@@ -192,23 +202,24 @@ fun LoginScreen(
                         .fillMaxWidth()
                         .padding(24.dp)
                 ) {
+                    // Username Field
                     OutlinedTextField(
-                        value = email,
-                        onValueChange = { viewModel.updateEmail(it) },
-                        label = { Text("Email") },
-                        placeholder = { Text("Enter your email") },
+                        value = username,
+                        onValueChange = { viewModel.updateUsername(it) },
+                        label = { Text("Username") },
+                        placeholder = { Text("Enter your username") },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Email,
+                                imageVector = Icons.Default.Person,
                                 contentDescription = null,
-                                tint = if (emailError != null) Error else Primary
+                                tint = if (usernameError != null) Error else Primary
                             )
                         },
-                        isError = emailError != null,
-                        supportingText = emailError?.let { { Text(it, color = Error) } },
+                        isError = usernameError != null,
+                        supportingText = usernameError?.let { { Text(it, color = Error) } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
+                            keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
                         keyboardActions = KeyboardActions(
@@ -304,7 +315,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Divider(
+                        HorizontalDivider(
                             modifier = Modifier.weight(1f),
                             color = Color.Gray.copy(alpha = 0.3f)
                         )
@@ -314,7 +325,7 @@ fun LoginScreen(
                             color = TextSecondary,
                             fontSize = 14.sp
                         )
-                        Divider(
+                        HorizontalDivider(
                             modifier = Modifier.weight(1f),
                             color = Color.Gray.copy(alpha = 0.3f)
                         )

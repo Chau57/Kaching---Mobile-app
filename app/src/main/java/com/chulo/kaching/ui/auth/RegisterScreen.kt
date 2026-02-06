@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,10 +49,11 @@ fun RegisterScreen(
     val focusManager = LocalFocusManager.current
     
     // Collect state
-    val email by viewModel.email.collectAsState()
+    // Collect state
+    val username by viewModel.username.collectAsState()
     val password by viewModel.password.collectAsState()
     val confirmPassword by viewModel.confirmPassword.collectAsState()
-    val emailError by viewModel.emailError.collectAsState()
+    val usernameError by viewModel.usernameError.collectAsState()
     val passwordError by viewModel.passwordError.collectAsState()
     val confirmPasswordError by viewModel.confirmPasswordError.collectAsState()
     val authState by viewModel.authState.collectAsState()
@@ -66,6 +68,7 @@ fun RegisterScreen(
                 Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_LONG).show()
                 viewModel.resetState()
                 viewModel.clearForm()
+                onRegisterSuccess() // Use callback
                 onNavigateToLogin() // Navigate to login after successful registration
             }
             is AuthState.Error -> {
@@ -115,7 +118,7 @@ fun RegisterScreen(
                         .background(Color.White.copy(alpha = 0.8f))
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Go back",
                         tint = TextPrimary
                     )
@@ -174,24 +177,24 @@ fun RegisterScreen(
                         .fillMaxWidth()
                         .padding(24.dp)
                 ) {
-                    // Email Field
+                    // Username Field
                     OutlinedTextField(
-                        value = email,
-                        onValueChange = { viewModel.updateEmail(it) },
-                        label = { Text("Email") },
-                        placeholder = { Text("Enter your email") },
+                        value = username,
+                        onValueChange = { viewModel.updateUsername(it) },
+                        label = { Text("Username") },
+                        placeholder = { Text("Enter username") },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Email,
+                                imageVector = Icons.Default.Person,
                                 contentDescription = null,
-                                tint = if (emailError != null) Error else Primary
+                                tint = if (usernameError != null) Error else Primary
                             )
                         },
-                        isError = emailError != null,
-                        supportingText = emailError?.let { { Text(it, color = Error) } },
+                        isError = usernameError != null,
+                        supportingText = usernameError?.let { { Text(it, color = Error) } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
+                            keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
                         keyboardActions = KeyboardActions(
@@ -204,7 +207,7 @@ fun RegisterScreen(
                             unfocusedBorderColor = Color.Gray.copy(alpha = 0.3f)
                         )
                     )
-                    
+
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     OutlinedTextField(

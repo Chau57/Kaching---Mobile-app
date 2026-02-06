@@ -1,5 +1,6 @@
 package com.chulo.kaching.data
 
+import com.chulo.kaching.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.Auth
@@ -9,9 +10,9 @@ import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.serialization.json.Json
 
 object SupabaseModule {
-    // Ideally these should be in BuildConfig or secure storage
-    private const val SUPABASE_URL = "https://your-project-id.supabase.co" 
-    private const val SUPABASE_KEY = "your-anon-key"
+    // Load from BuildConfig (set in local.properties)
+    private val SUPABASE_URL = BuildConfig.SUPABASE_URL.ifEmpty { "https://your-project-id.supabase.co" }
+    private val SUPABASE_KEY = BuildConfig.SUPABASE_KEY.ifEmpty { "your-anon-key" }
 
     val client: SupabaseClient by lazy {
         createSupabaseClient(
@@ -21,7 +22,7 @@ object SupabaseModule {
             install(Auth) {
                 flowType = FlowType.PKCE
                 scheme = "kaching"
-                host = "login"
+                host = "login-callback"
             }
             install(Postgrest)
             defaultSerializer = KotlinXSerializer(Json {

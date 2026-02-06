@@ -1,5 +1,6 @@
 package com.chulo.kaching.ui.auth
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chulo.kaching.data.AuthRepository
@@ -29,8 +30,11 @@ class AuthViewModel : ViewModel() {
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
     
     // Form fields
-    private val _email = MutableStateFlow("")
-    val email: StateFlow<String> = _email.asStateFlow()
+    private val _username = MutableStateFlow("")
+    val username: StateFlow<String> = _username.asStateFlow()
+
+    private val _nickname = MutableStateFlow("")
+    val nickname: StateFlow<String> = _nickname.asStateFlow()
     
     private val _password = MutableStateFlow("")
     val password: StateFlow<String> = _password.asStateFlow()
@@ -39,8 +43,11 @@ class AuthViewModel : ViewModel() {
     val confirmPassword: StateFlow<String> = _confirmPassword.asStateFlow()
     
     // Validation errors
-    private val _emailError = MutableStateFlow<String?>(null)
-    val emailError: StateFlow<String?> = _emailError.asStateFlow()
+    private val _usernameError = MutableStateFlow<String?>(null)
+    val usernameError: StateFlow<String?> = _usernameError.asStateFlow()
+
+    private val _nicknameError = MutableStateFlow<String?>(null)
+    val nicknameError: StateFlow<String?> = _nicknameError.asStateFlow()
     
     private val _passwordError = MutableStateFlow<String?>(null)
     val passwordError: StateFlow<String?> = _passwordError.asStateFlow()
@@ -49,11 +56,19 @@ class AuthViewModel : ViewModel() {
     val confirmPasswordError: StateFlow<String?> = _confirmPasswordError.asStateFlow()
     
     /**
-     * Update email field
+     * Update username field
      */
-    fun updateEmail(value: String) {
-        _email.value = value
-        _emailError.value = null
+    fun updateUsername(value: String) {
+        _username.value = value.filter { it.isLetterOrDigit() || it == '_' || it == '.' }
+        _usernameError.value = null
+    }
+
+    /**
+     * Update nickname field
+     */
+    fun updateNickname(value: String) {
+        _nickname.value = value
+        _nicknameError.value = null
     }
     
     /**
@@ -73,24 +88,32 @@ class AuthViewModel : ViewModel() {
     }
     
     /**
-     * Validate email format
+     * Validate username format
      */
-    private fun validateEmail(): Boolean {
-        val emailValue = _email.value.trim()
+    private fun validateUsername(): Boolean {
+        val value = _username.value.trim()
         return when {
-            emailValue.isEmpty() -> {
-                _emailError.value = "Please enter email"
+            value.isEmpty() -> {
+                _usernameError.value = "Please enter username"
                 false
             }
-            !android.util.Patterns.EMAIL_ADDRESS.matcher(emailValue).matches() -> {
-                _emailError.value = "Invalid email format"
+            value.length < 3 -> {
+                _usernameError.value = "Username must be at least 3 characters"
                 false
             }
             else -> {
-                _emailError.value = null
+                _usernameError.value = null
                 true
             }
         }
+    }
+
+    private fun validateNickname(): Boolean {
+        if (_nickname.value.isBlank()) {
+            _nicknameError.value = "Please enter your name"
+            return false
+        }
+        return true
     }
     
     /**
@@ -140,24 +163,21 @@ class AuthViewModel : ViewModel() {
      * Sign in with email and password
      */
     fun signIn() {
-        if (!validateEmail() || !validatePassword()) {
+        if (!validateUsername() || !validatePassword()) {
             return
         }
         
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val success = authRepository.signIn(
-                    email = _email.value.trim(),
+                authRepository.signIn(
+                    username = _username.value.trim(),
                     password = _password.value
                 )
-                if (success) {
-                    _authState.value = AuthState.Success("Login successful!")
-                } else {
-                    _authState.value = AuthState.Error("Invalid email or password")
-                }
+                _authState.value = AuthState.Success("Login successful!")
             } catch (e: Exception) {
-                _authState.value = AuthState.Error(e.message ?: "An error occurred")
+                val errorMessage = e.message ?: "Invalid username or password"
+                _authState.value = AuthState.Error(errorMessage)
             }
         }
     }
@@ -166,51 +186,49 @@ class AuthViewModel : ViewModel() {
      * Sign up with email and password
      */
     fun signUp() {
-        val emailValid = validateEmail()
+        val userValid = validateUsername()
         val passwordValid = validatePassword()
         val confirmValid = validateConfirmPassword()
         
-        if (!emailValid || !passwordValid || !confirmValid) {
+        if (!userValid || !passwordValid || !confirmValid) {
             return
         }
         
+        // Use username as default nickname
+        val nicknameToUse = _nickname.value.trim().ifEmpty { _username.value.trim() }
+
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val success = authRepository.signUp(
-                    email = _email.value.trim(),
+                authRepository.signUp(
+                    username = _username.value.trim(),
+                    nickname = nicknameToUse,
                     password = _password.value
                 )
-                if (success) {
-                    _authState.value = AuthState.Success("Registration successful! Please check your email to confirm.")
-                } else {
-                    _authState.value = AuthState.Error("Could not register. Email may already be in use.")
-                }
+                _authState.value = AuthState.Success("Registration successful!")
             } catch (e: Exception) {
-                _authState.value = AuthState.Error(e.message ?: "An error occurred")
+                val errorMessage = e.message ?: "An error occurred"
+                _authState.value = AuthState.Error(errorMessage)
             }
         }
     }
     
     /**
-     * Sign in with Google ID Token
+     * Sign in with Google ID Token (fallback method)
      */
     fun signInWithGoogle(idToken: String) {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val success = authRepository.signInWithGoogle(idToken)
-                if (success) {
-                    _authState.value = AuthState.Success("Google sign-in successful!")
-                } else {
-                    _authState.value = AuthState.Error("Could not sign in with Google")
-                }
+                authRepository.signInWithGoogle(idToken)
+                _authState.value = AuthState.Success("Google sign-in successful!")
             } catch (e: Exception) {
-                _authState.value = AuthState.Error(e.message ?: "An error occurred")
+                val errorMessage = e.message ?: "Could not sign in with Google"
+                _authState.value = AuthState.Error(errorMessage)
             }
         }
     }
-    
+
     /**
      * Reset auth state to idle
      */
@@ -222,10 +240,12 @@ class AuthViewModel : ViewModel() {
      * Clear all form fields
      */
     fun clearForm() {
-        _email.value = ""
+        _username.value = ""
+        _nickname.value = ""
         _password.value = ""
         _confirmPassword.value = ""
-        _emailError.value = null
+        _usernameError.value = null
+        _nicknameError.value = null
         _passwordError.value = null
         _confirmPasswordError.value = null
     }

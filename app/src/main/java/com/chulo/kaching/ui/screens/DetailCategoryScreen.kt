@@ -26,8 +26,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.KachingApplication
@@ -148,6 +152,16 @@ fun DetailCategoryScreen(
     }
 
     val maxSpending = chartData.maxOfOrNull { it.second } ?: 1L
+
+    // Calculate Average (excluding 0)
+    val nonZeroItems = chartData.filter { it.second > 0 }
+    val averageSpending = if (nonZeroItems.isNotEmpty()) nonZeroItems.sumOf { it.second } / nonZeroItems.size else 0L
+
+    // Dashed line value: Use budget if set, otherwise averageSpending
+    // If average is 0 (no spending), fallback to maxCurrent to keep scale reasonable or just 0
+    val dashLineValue = categoryBudget?.takeIf { it > 0 } ?: (if (averageSpending > 0) averageSpending else maxSpending)
+    // For bar height calculation, we need the larger of budget or maxSpending
+    val chartMaxValue = maxOf(dashLineValue, maxSpending)
 
     // Selected bar index - defaults to last item (current day/month)
     var selectedBarIndex by remember(chartData) { mutableStateOf(chartData.size - 1) }
@@ -379,15 +393,19 @@ fun DetailCategoryScreen(
                                 .fillMaxWidth()
                                 .height(totalHeight)
                         ) {
-                            // 1. Dashed Line (Background Layer)
-                            if (maxSpending > 0) {
+                            // 1. Dashed Line (Background Layer) - shows budget if set, otherwise max spending
+                            if (chartMaxValue > 0) {
+                                // Calculate dashed line position based on dashLineValue relative to chartMaxValue
+                                val dashLineRatio = dashLineValue.toFloat() / chartMaxValue
+                                val dashLineBarHeight = maxBarHeight * dashLineRatio
+
                                 Canvas(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .fillMaxHeight()
                                 ) {
-                                    // Math: totalHeight - labelAreaHeight - maxBarHeight
-                                    val yPos = (totalHeight - labelAreaHeight - maxBarHeight).toPx()
+                                    // Position dashed line at the level corresponding to dashLineValue
+                                    val yPos = (totalHeight - labelAreaHeight - dashLineBarHeight).toPx()
                                     drawLine(
                                         color = Expense.copy(alpha = 0.6f),
                                         start = Offset(0f, yPos),
@@ -397,21 +415,22 @@ fun DetailCategoryScreen(
                                     )
                                 }
 
-                                // Max Spending Badge (Magenta) - Sits ABOVE the line
+                                // Budget/Max Spending Badge (Magenta) - Sits ABOVE the line
+                                val dashLineBarHeightForBadge = maxBarHeight * dashLineRatio
                                 Box(
                                     modifier = Modifier
                                         .padding(start = 8.dp)
                                         .graphicsLayer {
                                             // Top of badge = yPos - badgeHeight(32dp) - professional gap(4dp)
-                                            val yPos = (totalHeight - labelAreaHeight - maxBarHeight).toPx()
-                                            translationY = yPos - 32.dp.toPx() - 4.dp.toPx() 
+                                            val yPos = (totalHeight - labelAreaHeight - dashLineBarHeightForBadge).toPx()
+                                            translationY = yPos - 32.dp.toPx() - 4.dp.toPx()
                                         }
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Expense)
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = formatCompact(maxSpending),
+                                        text = formatCompact(dashLineValue),
                                         fontSize = 12.sp,
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
@@ -432,8 +451,8 @@ fun DetailCategoryScreen(
                                     val isSelected = selectedBarIndex == index
                                     val hasSpending = amount > 0
                                     
-                                    // Calculate bar height relative to maxBarHeight
-                                    val barPercent = if (maxSpending > 0) amount.toFloat() / maxSpending else 0f
+                                    // Calculate bar height relative to chartMaxValue (larger of budget or maxSpending)
+                                    val barPercent = if (chartMaxValue > 0) amount.toFloat() / chartMaxValue else 0f
                                     val barHeight: androidx.compose.ui.unit.Dp = maxBarHeight * barPercent
 
                                     Column(
@@ -525,6 +544,38 @@ fun DetailCategoryScreen(
                                 }
                             }
                         }
+                        
+                        // Annotation text for Average or Budget
+                        Spacer(modifier = Modifier.height(12.dp))
+                        
+                        val text = if (categoryBudget != null && categoryBudget > 0L) {
+                            "Spending Budget"
+                        } else {
+                            val periodName = if (chartPeriod == ChartPeriod.DAY) "days" else "months"
+                            val count = chartData.size
+                            "Average of the last $count $periodName, only counting $periodName with spending"
+                        }
+                        
+                        // Use AnnotatedString to color the dashed line prefix
+                        val annotatedText = buildAnnotatedString {
+                            withStyle(style = SpanStyle(color = Expense)) {
+                                append("- - ")
+                            }
+                            withStyle(style = SpanStyle(color = TextSecondary)) {
+                                append(text)
+                            }
+                        }
+                            
+                        Text(
+                            text = annotatedText,
+                            fontSize = 10.sp, 
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -671,10 +722,25 @@ fun DetailCategoryScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("📭", fontSize = 48.sp)
                             Spacer(modifier = Modifier.height(8.dp))
+                            // Annotation text for Average (only if using average line)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            
+                            val text = if (categoryBudget != null && categoryBudget > 0L) {
+                                "Spending Budget"
+                            } else {
+                                val periodName = if (chartPeriod == ChartPeriod.DAY) "days" else "months"
+                                val count = chartData.size
+                                "Average of the last $count $periodName, only counting $periodName with spending"
+                            }
+                                
                             Text(
-                                text = "No transactions for this period",
+                                text = text,
+                                fontSize = 12.sp,
                                 color = TextSecondary,
-                                fontSize = 14.sp
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
                             )
                         }
                     }

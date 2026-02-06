@@ -1,6 +1,7 @@
 package com.chulo.kaching.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -32,7 +33,13 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         checkPendingTransactions()
     }
-    
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+    }
+
+
+
     private fun checkPendingTransactions() {
         lifecycleScope.launch {
             val app = application as KachingApplication
@@ -55,25 +62,34 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
     
+    // Injected (or retrieved manually) repository
+    private val transactionRepository by lazy { 
+        (application as KachingApplication).repository
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
         setContent {
             KachingComposeTheme {
-                // TODO: Bỏ comment block bên dưới để enable đăng nhập/đăng ký
-                // Tạm thời bypass auth để hiển thị MainScreen trực tiếp
-                
-                /*
                 // Track authentication state
                 var isAuthenticated by remember { mutableStateOf<Boolean?>(null) }
                 
                 // Observe session status
                 LaunchedEffect(Unit) {
                     authRepository.sessionStatus.collectLatest { status ->
-                        isAuthenticated = when (status) {
+                        val isAuth = when (status) {
                             is SessionStatus.Authenticated -> true
                             is SessionStatus.NotAuthenticated -> false
-                            else -> null // Loading state
+                            else -> null 
+                        }
+                        isAuthenticated = isAuth
+                        
+                        // If authenticated, sync transactions
+                        if (isAuth == true) {
+                            lifecycleScope.launch {
+                                transactionRepository.syncTransactions()
+                            }
                         }
                     }
                 }
@@ -93,13 +109,18 @@ class MainActivity : AppCompatActivity() {
                     }
                     true -> {
                         // Authenticated - show main app
-                        MainScreen()
+                        MainScreen(
+                            onLogout = {
+                                lifecycleScope.launch {
+                                    authRepository.signOut()
+                                    // Explicitly set state to false to force recomposition
+                                    // Though sessionStatus collector should handle it, this is immediate feedback
+                                    isAuthenticated = false
+                                }
+                            }
+                        )
                     }
                 }
-                */
-                
-                // Hiển thị MainScreen trực tiếp (bypass auth)
-                MainScreen()
             }
         }
     }
