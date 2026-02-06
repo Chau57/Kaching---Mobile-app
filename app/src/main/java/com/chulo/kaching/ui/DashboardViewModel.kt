@@ -102,16 +102,16 @@ class DashboardViewModel(
             .mapValues { entry -> entry.value.sumOf { it.amount } }
 
         budgets.forEach { budget ->
-            val spent = categorySpending[budget.categoryId] ?: 0L
-            if (spent > budget.monthlyBudget) {
+            val spent = categorySpending[budget.category] ?: 0L
+            if (spent > budget.amount) {
                 // Generate key for this alert: category_month_year
-                val key = "${budget.categoryId}_${currentMonth}_${currentYear}"
-                
+                val key = "${budget.category}_${currentMonth}_${currentYear}"
+
                 if (key !in dismissedKeys) {
                     items.add(NotificationUiModel.BudgetAlertItem(
-                        category = budget.categoryId,
+                        category = budget.category,
                         spent = spent,
-                        limit = budget.monthlyBudget,
+                        limit = budget.amount,
                         key = key
                     ))
                 }

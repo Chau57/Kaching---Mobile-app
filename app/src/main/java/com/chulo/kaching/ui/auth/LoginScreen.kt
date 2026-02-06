@@ -111,25 +111,44 @@ fun LoginScreen(
         }
     }
     
-    // Handle auth state changes
-    LaunchedEffect(authState) {
+    // Track if initial reset has been done
+    var isInitialized by remember { mutableStateOf(false) }
+
+    // Track if we've already processed a success state to avoid duplicate toasts
+    var hasProcessedSuccess by remember { mutableStateOf(false) }
+
+    // Clear form and reset state FIRST when entering screen
+    LaunchedEffect(Unit) {
+        viewModel.clearForm()
+        viewModel.resetState() // Reset auth state to Idle when entering the screen
+        isInitialized = true
+    }
+
+    // Handle auth state changes - only after initialization
+    LaunchedEffect(authState, isInitialized) {
+        // Skip processing until we've done the initial reset
+        if (!isInitialized) return@LaunchedEffect
+
         when (authState) {
             is AuthState.Success -> {
-                Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_SHORT).show()
-                viewModel.resetState()
-                onLoginSuccess()
+                // Only show toast and navigate if this is a fresh success (not stale)
+                if (!hasProcessedSuccess) {
+                    hasProcessedSuccess = true
+                    Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_SHORT).show()
+                    viewModel.resetState()
+                    onLoginSuccess()
+                }
             }
             is AuthState.Error -> {
                 Toast.makeText(context, (authState as AuthState.Error).message, Toast.LENGTH_LONG).show()
                 viewModel.resetState()
             }
+            is AuthState.Idle -> {
+                // Reset the processed flag when state goes back to idle
+                hasProcessedSuccess = false
+            }
             else -> {}
         }
-    }
-    
-    // Clear form when entering screen
-    LaunchedEffect(Unit) {
-        viewModel.clearForm()
     }
     
     Box(

@@ -76,7 +76,7 @@ fun DetailCategoryScreen(
     // Budget from database
     val budgetFlow = budgetRepository.getBudgetByCategory(categoryId)
     val budget by budgetFlow.collectAsState(initial = null)
-    val categoryBudget = budget?.monthlyBudget
+    val categoryBudget = budget?.amount
 
     var chartPeriod by remember { mutableStateOf(ChartPeriod.MONTH) }
     var showBudgetScreen by remember { mutableStateOf(false) }

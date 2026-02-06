@@ -259,7 +259,7 @@ fun AnalyticsScreen() {
             categoryColor = categoryInfo.color,
             categoryIconResId = categoryInfo.iconResId,
             monthlySpendingData = monthlySpendingData,
-            existingBudget = budget?.monthlyBudget,
+            existingBudget = budget?.amount,
             onBack = { showBudgetScreenFor = null },
             onSave = { budgetAmount ->
                 scope.launch {
@@ -1696,10 +1696,10 @@ fun BudgetOverviewCard(
 ) {
     // Filter out undefined category from budgets (case-insensitive)
     val validBudgets = budgets.filter {
-        !it.categoryId.equals("undefined", ignoreCase = true) &&
-        !it.categoryId.equals("general", ignoreCase = true)
+        !it.category.equals("undefined", ignoreCase = true) &&
+        !it.category.equals("general", ignoreCase = true)
     }
-    val budgetedCategoryIds = validBudgets.map { it.categoryId }.toSet()
+    val budgetedCategoryIds = validBudgets.map { it.category }.toSet()
 
     // Categories with spending but no budget (excluding undefined, case-insensitive)
     val unbudgetedCategories = categoryTotals.filter {
@@ -1711,9 +1711,9 @@ fun BudgetOverviewCard(
     // Create budgeted items from actual database budgets (excluding undefined)
     val budgetedItems = validBudgets.map { budget ->
         Triple(
-            budget.categoryId,
-            budget.monthlyBudget,
-            categoryTotals.find { it.category == budget.categoryId }?.total ?: 0L
+            budget.category,
+            budget.amount,
+            categoryTotals.find { it.category == budget.category }?.total ?: 0L
         )
     }
 
