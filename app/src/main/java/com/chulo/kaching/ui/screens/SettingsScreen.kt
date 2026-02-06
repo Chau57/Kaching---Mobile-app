@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -59,7 +60,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     var aiStatusText by remember { mutableStateOf("Loading...") }
     val app = context.applicationContext as KachingApplication
     
-    // Auth Repository for logout removed as it is handled by callback
+    // Auth callback handled by parent
     var showLogoutDialog by remember { mutableStateOf(false) }
     
     // User profile from preferences
@@ -84,6 +85,9 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     val googleEmail by UserPreferences.googleEmail.collectAsState()
     val googlePhotoUrl by UserPreferences.googlePhotoUrl.collectAsState()
 
+    // AuthRepository for checking Gmail conflicts
+    val authRepository = app.authRepository
+
     // Google Sign-In Launcher
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -92,15 +96,37 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
             val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
             try {
                 val account = task.getResult(ApiException::class.java)
-                // Link the account
-                UserPreferences.linkGoogleAccount(
-                    context = context,
-                    googleId = account.id ?: "",
-                    email = account.email ?: "",
-                    displayName = account.displayName,
-                    photoUrl = account.photoUrl?.toString()
-                )
-                Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
+                val email = account.email ?: ""
+                val photoUrl = account.photoUrl?.toString()
+
+                // Check if this Gmail is already linked to another account
+                scope.launch {
+                    val isAlreadyLinked = authRepository.isGoogleEmailAlreadyLinked(email)
+                    if (isAlreadyLinked) {
+                        Toast.makeText(
+                            context,
+                            "This Gmail is already linked to another account",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@launch
+                    }
+
+                    // Link the account in Supabase
+                    val success = authRepository.linkGoogleEmail(email, photoUrl)
+                    if (success) {
+                        // Also save to local preferences
+                        UserPreferences.linkGoogleAccount(
+                            context = context,
+                            googleId = account.id ?: "",
+                            email = email,
+                            displayName = account.displayName,
+                            photoUrl = photoUrl
+                        )
+                        Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Failed to link Google account", Toast.LENGTH_LONG).show()
+                    }
+                }
             } catch (e: ApiException) {
                 val errorMessage = when (e.statusCode) {
                     12500 -> "Google Sign-In failed: Update Google Play Services"
@@ -145,8 +171,13 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()
         val googleSignInClient = GoogleSignIn.getClient(context, gso)
         googleSignInClient.signOut().addOnCompleteListener {
-            UserPreferences.unlinkGoogleAccount(context)
-            Toast.makeText(context, "Google account unlinked", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                // Unlink from Supabase
+                authRepository.unlinkGoogleEmail()
+                // Clear local preferences
+                UserPreferences.unlinkGoogleAccount(context)
+                Toast.makeText(context, "Google account unlinked", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -376,7 +407,6 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
 
                     // Sync nickname to Supabase in background
                     scope.launch {
-                        val authRepository = AuthRepository()
                         val success = authRepository.updateNickname(name)
                         if (success) {
                             Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
@@ -616,7 +646,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Logout,
+                    imageVector = Icons.AutoMirrored.Outlined.Logout,
                     contentDescription = "Logout",
                     tint = Color(0xFFE53935),
                     modifier = Modifier.size(22.dp)

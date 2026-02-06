@@ -96,7 +96,15 @@ class KachingNotificationService : NotificationListenerService() {
             )
 
             // Save to pending table and get the inserted ID
-            val insertedId = pendingRepository.addPending(pendingTransaction)
+            // Pass applicationContext for userId fallback when auth session is not active
+            val insertedId = pendingRepository.addPending(pendingTransaction, applicationContext)
+
+            // If insertedId is -1, no user is logged in - skip showing dialog
+            if (insertedId < 0) {
+                Log.d(TAG, "No user logged in, skipping pending transaction")
+                return
+            }
+
             Log.d(TAG, "Transaction saved to PENDING with ID: $insertedId, category: ${pendingTransaction.category}")
 
             // Show in-app approval dialog (must run on main thread)

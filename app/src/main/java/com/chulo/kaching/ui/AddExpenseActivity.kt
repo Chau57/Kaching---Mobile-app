@@ -174,7 +174,7 @@ class AddExpenseActivity : AppCompatActivity() {
                                     
                                     // Sync to Supabase
                                     try {
-                                        app.syncManager.syncCustomCategories(this@AddExpenseActivity)
+                                        app.syncManager.syncCustomCategories()
                                         android.util.Log.d("AddExpense", "Synced to Supabase")
                                     } catch (e: Exception) {
                                         android.util.Log.e("AddExpense", "Failed to sync custom category to Supabase", e)

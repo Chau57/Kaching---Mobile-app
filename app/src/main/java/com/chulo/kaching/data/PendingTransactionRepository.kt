@@ -1,11 +1,13 @@
 package com.chulo.kaching.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
+import com.chulo.kaching.util.UserPreferences
 
 /**
  * Repository for managing pending transactions.
@@ -13,7 +15,7 @@ import kotlinx.coroutines.withContext
  */
 class PendingTransactionRepository(
     private val pendingDao: PendingTransactionDao,
-    private val transactionDao: TransactionDao,
+    private val transactionRepository: TransactionRepository,
     private val authRepository: AuthRepository
 ) {
 
@@ -55,12 +57,14 @@ class PendingTransactionRepository(
 
     /**
      * Approve a pending transaction: move to main table and remove from pending.
+     * Uses TransactionRepository to ensure proper sync to Supabase.
      */
     suspend fun approveTransaction(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
         val userId = authRepository.currentUserId ?: return@withContext
         if (pendingTransaction.userId == userId) {
             val transaction = pendingTransaction.toTransaction()
-            transactionDao.insert(transaction)
+            // Use TransactionRepository to insert - this will sync to Supabase
+            transactionRepository.insert(transaction)
             pendingDao.delete(pendingTransaction)
         }
     }
@@ -78,9 +82,14 @@ class PendingTransactionRepository(
     /**
      * Add a transaction to pending state (e.g. from SMS receiver).
      * Returns the inserted row ID.
+     * Uses context fallback for userId when AuthRepository.currentUserId is null
+     * (e.g., when called from background notification service).
      */
-    suspend fun addPending(pendingTransaction: PendingTransaction): Long = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext -1L
+    suspend fun addPending(pendingTransaction: PendingTransaction, context: Context? = null): Long = withContext(Dispatchers.IO) {
+        // Try authRepository first, fall back to UserPreferences for background services
+        val userId = authRepository.currentUserId
+            ?: context?.let { UserPreferences.getUserId(it) }
+            ?: return@withContext -1L
         pendingDao.insert(pendingTransaction.copy(userId = userId))
     }
 }

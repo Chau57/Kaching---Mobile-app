@@ -53,7 +53,7 @@ class KachingApplication : Application() {
 
     /** Pending Transaction Repository */
     val pendingRepository: com.chulo.kaching.data.PendingTransactionRepository by lazy {
-        com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), database.transactionDao(), authRepository)
+        com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), repository, authRepository)
     }
 
     override fun onCreate() {
@@ -74,7 +74,7 @@ class KachingApplication : Application() {
             try {
                 if (authRepository.currentUserId != null) {
                     syncManager.syncTransactions(this@KachingApplication)
-                    syncManager.syncBudgets(this@KachingApplication)
+                    syncManager.syncBudgets()
                     syncManager.syncGlobalLabels()
                 }
             } catch (e: Exception) {

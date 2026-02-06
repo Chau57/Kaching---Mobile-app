@@ -96,7 +96,7 @@ object ParsingEngine {
      * @param sender The SMS sender address
      * @return Transaction if parsing successful, null otherwise
      */
-    fun parseSMS(smsBody: String, sender: String): Transaction? {
+    fun parseSMS(smsBody: String, _sender: String): Transaction? {
         val amount = extractAmount(smsBody)
         if (amount == null || amount == 0L) return null
         
@@ -316,7 +316,7 @@ object ParsingEngine {
         val lowerText = text.lowercase()
         
         for ((category, keywords) in CATEGORY_KEYWORDS) {
-            if (keywords.any { lowerText.contains(it.lowercase()) }) {
+            if (keywords.any { lowerText.contains(it) }) {
                 return category
             }
         }

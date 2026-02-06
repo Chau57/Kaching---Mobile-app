@@ -47,6 +47,14 @@ object UserPreferences {
     private val _userId = MutableStateFlow<String?>(null)
     val userId: StateFlow<String?> = _userId.asStateFlow()
 
+    /**
+     * Get the current user ID from SharedPreferences.
+     * Used as a fallback when AuthRepository.currentUserId is null (e.g., in background services).
+     */
+    fun getUserId(context: Context): String? {
+        return getPrefs(context).getString(KEY_USER_ID, null)
+    }
+
     private val _isGoogleLinked = MutableStateFlow(false)
     val isGoogleLinked: StateFlow<Boolean> = _isGoogleLinked.asStateFlow()
 

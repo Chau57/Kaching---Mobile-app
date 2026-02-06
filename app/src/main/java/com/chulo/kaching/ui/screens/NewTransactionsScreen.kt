@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun NewTransactionsScreen(
     onBack: () -> Unit,
-    onMarkAsViewed: () -> Unit
+    _onMarkAsViewed: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication

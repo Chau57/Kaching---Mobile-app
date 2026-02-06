@@ -11,24 +11,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * DTO for remote transactions - MUST match Supabase schema EXACTLY
- * Columns from user's schema: id, amount, content, category, timestamp, source, is_expense, wallet_type, user_id
- * Defined at package level for proper Kotlin serialization support
- */
-@Serializable
-data class RepositoryRemoteTransaction(
-    val id: Long? = null, // Supabase int8 - auto-generated
-    @SerialName("user_id") val userId: String,
-    val amount: Long,
-    val content: String,
-    val category: String,
-    val timestamp: Long,
-    val source: String,
-    @SerialName("is_expense") val isExpense: Boolean,
-    @SerialName("wallet_type") val walletType: String? = "CASH" // Nullable to handle null from DB
-)
-
-/**
  * Repository for Transaction data.
  * Provides a clean API for data access to the rest of the application.
  */
@@ -39,7 +21,6 @@ class TransactionRepository(
 
     // Supabase dependencies
     private val postgrest = SupabaseModule.client.postgrest
-    // auth is now accessed via authRepository
 
     // ==================== OBSERVABLE DATA ====================
     
@@ -113,11 +94,11 @@ class TransactionRepository(
     suspend fun insert(transaction: Transaction): Long {
         // Prepare transaction with current user ID
         val userId = authRepository.currentUserId ?: run {
-            android.util.Log.e("TransactionRepo", "INSERT FAILED: No current user ID!")
+            Log.e("TransactionRepo", "INSERT FAILED: No current user ID!")
             return -1L // Prevent insert if no user
         }
         
-        android.util.Log.d("TransactionRepo", "Inserting transaction for user=$userId, amount=${transaction.amount}")
+        Log.d("TransactionRepo", "Inserting transaction for user=$userId, amount=${transaction.amount}")
         
         val transactionWithUser = transaction.copy(
             userId = userId, // Ensure userId is attached for RLS
@@ -126,17 +107,18 @@ class TransactionRepository(
         
         // Check for duplicate with user context
         if (isDuplicate(transactionWithUser.amount, transactionWithUser.timestamp)) {
-            android.util.Log.w("TransactionRepo", "Insert skipped: Duplicate detected")
+            Log.w("TransactionRepo", "Insert skipped: Duplicate detected")
             return -1L
         }
         
         // First save to local Room DB
         val localId = transactionDao.insert(transactionWithUser)
-        android.util.Log.d("TransactionRepo", "Saved to local Room DB with id=$localId")
+        Log.d("TransactionRepo", "Saved to local Room DB with id=$localId")
         
         // Sync to Cloud using proper DTO format
         try {
-            val remoteTransaction = RepositoryRemoteTransaction(
+            // Use shared DTO
+            val remoteTransaction = SyncRemoteTransaction(
                 id = null, // Let Supabase generate ID
                 userId = userId,
                 amount = transactionWithUser.amount,
@@ -148,14 +130,14 @@ class TransactionRepository(
                 walletType = transactionWithUser.walletType.name
             )
 
-            android.util.Log.d("TransactionRepo", "Pushing to Supabase...")
+            Log.d("TransactionRepo", "Pushing to Supabase...")
             
             // Insert to Supabase and get the generated remote ID
             val result = postgrest.from("transactions").insert(remoteTransaction) {
                 select()
-            }.decodeSingleOrNull<RepositoryRemoteTransaction>()
+            }.decodeSingleOrNull<SyncRemoteTransaction>()
 
-            android.util.Log.d("TransactionRepo", "Supabase returned id=${result?.id}")
+            Log.d("TransactionRepo", "Supabase returned id=${result?.id}")
             
             // Update local record with remote ID for future sync
             if (result?.id != null) {
@@ -163,12 +145,12 @@ class TransactionRepository(
                     id = localId.toInt(),
                     remoteId = result.id.toString()
                 ))
-                android.util.Log.d("TransactionRepo", "Updated local record with remoteId=${result.id}")
+                Log.d("TransactionRepo", "Updated local record with remoteId=${result.id}")
             } else {
-                android.util.Log.w("TransactionRepo", "Supabase insert did NOT return an ID. Check RLS policies!")
+                Log.w("TransactionRepo", "Supabase insert did NOT return an ID. Check RLS policies!")
             }
         } catch (e: Exception) {
-            android.util.Log.e("TransactionRepo", "SUPABASE INSERT FAILED: ${e.message}", e)
+            Log.e("TransactionRepo", "SUPABASE INSERT FAILED: ${e.message}", e)
             // Transaction is still saved locally, will sync later via SyncManager
         }
         
@@ -178,13 +160,13 @@ class TransactionRepository(
     suspend fun update(transaction: Transaction) {
         val userId = authRepository.currentUserId
         if (userId == null) {
-            android.util.Log.e("TransactionRepo", "UPDATE FAILED: No current user ID!")
+            Log.e("TransactionRepo", "UPDATE FAILED: No current user ID!")
             return
         }
 
         // Allow update if transaction belongs to current user OR if it's a legacy transaction with null userId
         if (transaction.userId != null && transaction.userId != userId) {
-            android.util.Log.e("TransactionRepo", "UPDATE FAILED: Transaction belongs to different user")
+            Log.e("TransactionRepo", "UPDATE FAILED: Transaction belongs to different user")
             return
         }
 
@@ -204,10 +186,10 @@ class TransactionRepository(
             val remoteIdStr = transactionToUpdate.remoteId ?: return
             val remoteId = remoteIdStr.toLongOrNull() ?: return
 
-            android.util.Log.d("TransactionRepo", "Updating Supabase transaction id=$remoteId")
+            Log.d("TransactionRepo", "Updating Supabase transaction id=$remoteId")
 
-            // Use simplified DTO, and set ID=null to avoid including it in the body (IDENTITY column)
-            val remoteTransaction = RepositoryRemoteTransaction(
+            // Use shared DTO
+            val remoteTransaction = SyncRemoteTransaction(
                 id = null,
                 userId = userId,
                 amount = transactionToUpdate.amount,
@@ -222,11 +204,12 @@ class TransactionRepository(
             postgrest.from("transactions").update(remoteTransaction) {
                 filter { eq("id", remoteId) }
             }
-            android.util.Log.d("TransactionRepo", "Supabase update successful")
+            Log.d("TransactionRepo", "Supabase update successful")
         } catch (e: Exception) {
-            android.util.Log.e("TransactionRepo", "Failed to update Supabase transaction: ${e.message}", e)
+            Log.e("TransactionRepo", "Failed to update Supabase transaction: ${e.message}", e)
         }
     }
+
     
     suspend fun delete(transaction: Transaction) {
         val userId = authRepository.currentUserId
@@ -240,32 +223,31 @@ class TransactionRepository(
                  // Verify parsing
                  val remoteId = remoteIdStr.toLongOrNull() ?: return
                  
-                 android.util.Log.d("TransactionRepo", "Deleting Supabase transaction id=$remoteId")
+                 Log.d("TransactionRepo", "Deleting Supabase transaction id=$remoteId")
                  
                  postgrest.from("transactions").delete {
                      filter { eq("id", remoteId) }
                  }
-                 android.util.Log.d("TransactionRepo", "Supabase delete successful")
+                 Log.d("TransactionRepo", "Supabase delete successful")
              } catch (e: Exception) {
-                 android.util.Log.e("TransactionRepo", "Failed to delete Supabase transaction: ${e.message}", e)
+                 Log.e("TransactionRepo", "Failed to delete Supabase transaction: ${e.message}", e)
              }
         }
     }
-    
+
     suspend fun deleteById(id: Int) {
         val userId = authRepository.currentUserId
         if (userId != null) {
             // Fetch the full transaction to get remoteId for Supabase deletion
             val transaction = transactionDao.getTransactionById(id, userId)
             if (transaction != null) {
-                // Use delete() which handles both local and remote deletion
                 delete(transaction)
             } else {
-                // Fallback: delete locally anyway (might be orphaned record)
                 transactionDao.deleteById(id)
             }
         }
     }
+
     suspend fun getById(id: Int): Transaction? {
         val userId = authRepository.currentUserId ?: return null
         return transactionDao.getTransactionById(id, userId)
@@ -274,7 +256,7 @@ class TransactionRepository(
     /**
      * Sync transactions between Cloud and Local
      */
-    // Deprecated syncTransactions removed. Use SyncManager.syncTransactions instead.
+
     
     // ==================== DEDUPLICATION ====================
     

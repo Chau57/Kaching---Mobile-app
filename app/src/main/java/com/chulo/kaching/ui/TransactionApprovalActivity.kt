@@ -54,12 +54,11 @@ class TransactionApprovalActivity : ComponentActivity() {
         )
         
         // Get transaction data from intent
-        val transactionId = intent.getIntExtra(EXTRA_TRANSACTION_ID, -1)
+        val idFromIntent = intent.getIntExtra(EXTRA_TRANSACTION_ID, -1)
         val amount = intent.getLongExtra(EXTRA_AMOUNT, 0)
         val content = intent.getStringExtra(EXTRA_CONTENT) ?: ""
         val category = intent.getStringExtra(EXTRA_CATEGORY) ?: "General"
         val isExpense = intent.getBooleanExtra(EXTRA_IS_EXPENSE, true)
-        val timestamp = intent.getLongExtra(EXTRA_TIMESTAMP, System.currentTimeMillis())
         
         val app = application as KachingApplication
         val pendingRepository = app.pendingRepository
@@ -67,7 +66,6 @@ class TransactionApprovalActivity : ComponentActivity() {
         setContent {
             KachingComposeTheme {
                 TransactionApprovalDialog(
-                    transactionId = transactionId,
                     amount = amount,
                     content = content,
                     category = category,
@@ -76,7 +74,7 @@ class TransactionApprovalActivity : ComponentActivity() {
                         kotlinx.coroutines.MainScope().launch {
                             // Get the pending transaction and approve it
                             val pending = pendingRepository.getAllPending()
-                                .find { it.id == transactionId }
+                                .find { it.id == idFromIntent }
                             pending?.let { pendingRepository.approveTransaction(it) }
                             finish()
                         }
@@ -85,7 +83,7 @@ class TransactionApprovalActivity : ComponentActivity() {
                         kotlinx.coroutines.MainScope().launch {
                             // Get the pending transaction and reject it
                             val pending = pendingRepository.getAllPending()
-                                .find { it.id == transactionId }
+                                .find { it.id == idFromIntent }
                             pending?.let { pendingRepository.rejectTransaction(it) }
                             finish()
                         }
@@ -102,7 +100,6 @@ class TransactionApprovalActivity : ComponentActivity() {
 
 @Composable
 fun TransactionApprovalDialog(
-    transactionId: Int,
     amount: Long,
     content: String,
     category: String,
