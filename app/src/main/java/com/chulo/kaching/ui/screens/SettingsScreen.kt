@@ -59,13 +59,19 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     var aiStatusText by remember { mutableStateOf("Loading...") }
     val app = context.applicationContext as KachingApplication
     
-    // Auth Repository for logout
-    val authRepository = remember { AuthRepository() }
+    // Auth Repository for logout removed as it is handled by callback
     var showLogoutDialog by remember { mutableStateOf(false) }
     
     // User profile from preferences
     val displayName by UserPreferences.displayName.collectAsState()
-    var userEmail by remember { mutableStateOf("") }
+    val userAvatarUrl by UserPreferences.avatarUrl.collectAsState()
+    val userEmailState by UserPreferences.email.collectAsState()
+    // Show "Not set" for empty/blank emails OR virtual @kaching.app emails
+    val userEmail = when {
+        userEmailState.isNullOrBlank() -> "Not set"
+        userEmailState!!.endsWith("@kaching.app", ignoreCase = true) -> "Not set"
+        else -> userEmailState!!
+    }
 
     // Edit Profile Dialog State
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -160,7 +166,6 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
 
         // Initialize user preferences
         UserPreferences.init(context)
-        userEmail = UserPreferences.getEmail(context).ifEmpty { "Not set" }
     }
 
     // Show ManageCategoriesScreen if active
@@ -236,12 +241,20 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                             .background(Color(0xFFE8E8E8)),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Priority: Google Photo > Local Photo > Default
+                        // Priority: Google Photo > Supabase Avatar > Local Photo > Default
                         when {
                             isGoogleLinked && googlePhotoUrl != null -> {
                                 AsyncImage(
                                     model = googlePhotoUrl,
                                     contentDescription = "Google Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            userAvatarUrl != null -> {
+                                AsyncImage(
+                                    model = userAvatarUrl,
+                                    contentDescription = "Profile",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -356,11 +369,21 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                 currentEmail = userEmail.takeIf { it != "Not set" } ?: "",
                 onDismiss = { showEditProfileDialog = false },
                 onSave = { name, email ->
+                    // Update local preferences immediately for UI responsiveness
                     UserPreferences.setDisplayName(context, name)
                     UserPreferences.setEmail(context, email)
-                    userEmail = email.ifEmpty { "Not set" }
                     showEditProfileDialog = false
-                    Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
+
+                    // Sync nickname to Supabase in background
+                    scope.launch {
+                        val authRepository = AuthRepository()
+                        val success = authRepository.updateNickname(name)
+                        if (success) {
+                            Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Profile updated locally. Sync may have failed.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 },
                 onChangePhoto = {
                     photoPickerLauncher.launch(
@@ -625,11 +648,8 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                     Button(
                         onClick = {
                             scope.launch {
-                                authRepository.signOut()
                                 showLogoutDialog = false
-                                Toast.makeText(context, "Logged out", Toast.LENGTH_SHORT).show()
-                                // The MainActivity will automatically navigate to login
-                                // because the session status will change to NotAuthenticated
+                                // Delegate logout to parent (MainActivity)
                                 onLogout()
                             }
                         },

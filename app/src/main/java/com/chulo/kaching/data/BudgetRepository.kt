@@ -1,45 +1,256 @@
 package com.chulo.kaching.data
 
+import android.util.Log
+import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * DTO for remote budgets - MUST match Supabase schema EXACTLY
+ * Columns: id (uuid), user_id (uuid), amount (int8), category (text), month_year (text), created_at, updated_at
+ */
+@Serializable
+data class RemoteBudget(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val amount: Long,
+    val category: String,
+    @SerialName("month_year") val monthYear: String,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null
+)
 
 /**
  * Repository for Budget operations.
+ * All operations are scoped to the current logged-in user.
+ * Supports sync with Supabase.
  */
-class BudgetRepository(private val budgetDao: BudgetDao) {
+class BudgetRepository(
+    private val budgetDao: BudgetDao,
+    private val authRepository: AuthRepository
+) {
+    private val supabase = SupabaseModule.client
 
-    val allBudgets: Flow<List<Budget>> = budgetDao.getAllBudgets()
-
-    fun getBudgetByCategory(categoryId: String): Flow<Budget?> {
-        return budgetDao.getBudgetByCategory(categoryId)
+    companion object {
+        private const val TAG = "BudgetRepository"
     }
 
-    suspend fun getBudgetByCategorySync(categoryId: String): Budget? {
-        return budgetDao.getBudgetByCategorySync(categoryId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
+        return authRepository.sessionStatus.flatMapLatest {
+            val userId = authRepository.currentUserId
+            if (userId != null) {
+                provider(userId)
+            } else {
+                flowOf(default)
+            }
+        }
     }
 
-    suspend fun insertBudget(budget: Budget) {
-        budgetDao.insertBudget(budget)
+    // ==================== OBSERVABLE DATA ====================
+
+    val allBudgets: Flow<List<Budget>> = userScopedFlow(
+        provider = { userId -> budgetDao.getAllBudgets(userId) },
+        default = emptyList()
+    )
+
+    fun getBudgetsByMonth(monthYear: String = Budget.getCurrentMonthYear()): Flow<List<Budget>> = userScopedFlow(
+        provider = { userId -> budgetDao.getBudgetsByMonth(userId, monthYear) },
+        default = emptyList()
+    )
+
+    fun getBudgetByCategory(category: String, monthYear: String = Budget.getCurrentMonthYear()): Flow<Budget?> = userScopedFlow(
+        provider = { userId -> budgetDao.getBudgetByCategory(category, userId, monthYear) },
+        default = null
+    )
+
+    fun getTotalBudget(monthYear: String = Budget.getCurrentMonthYear()): Flow<Long?> = userScopedFlow(
+        provider = { userId -> budgetDao.getTotalBudget(userId, monthYear) },
+        default = null
+    )
+
+    // ==================== SYNC OPERATIONS ====================
+
+    suspend fun getBudgetByCategorySync(category: String, monthYear: String = Budget.getCurrentMonthYear()): Budget? {
+        val userId = authRepository.currentUserId ?: return null
+        return budgetDao.getBudgetByCategorySync(category, userId, monthYear)
     }
 
-    suspend fun updateBudget(budget: Budget) {
-        budgetDao.updateBudget(budget)
+    // ==================== WRITE OPERATIONS ====================
+
+    /**
+     * Save or update a budget for a category in a specific month.
+     * Syncs to Supabase automatically.
+     */
+    suspend fun saveBudget(category: String, amount: Long, monthYear: String = Budget.getCurrentMonthYear()): Boolean {
+        val userId = authRepository.currentUserId ?: run {
+            Log.e(TAG, "saveBudget failed: No current user ID")
+            return false
+        }
+
+        return withContext(Dispatchers.IO) {
+            try {
+                // Check if budget exists for this category/month
+                val existingBudget = budgetDao.getBudgetByCategorySync(category, userId, monthYear)
+
+                val budget = if (existingBudget != null) {
+                    // Update existing budget
+                    existingBudget.copy(
+                        amount = amount,
+                        updatedAt = System.currentTimeMillis(),
+                        isSynced = false
+                    )
+                } else {
+                    // Create new budget
+                    Budget(
+                        userId = userId,
+                        amount = amount,
+                        category = category,
+                        monthYear = monthYear,
+                        isSynced = false
+                    )
+                }
+
+                // Save locally
+                budgetDao.insertBudget(budget)
+                Log.d(TAG, "Saved budget locally: $category = $amount for $monthYear")
+
+                // Sync to Supabase
+                syncBudgetToCloud(budget)
+
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save budget", e)
+                false
+            }
+        }
     }
 
-    suspend fun deleteBudget(budget: Budget) {
-        budgetDao.deleteBudget(budget)
+    /**
+     * Delete a budget for a category in a specific month.
+     */
+    suspend fun deleteBudget(category: String, monthYear: String = Budget.getCurrentMonthYear()) {
+        val userId = authRepository.currentUserId ?: return
+
+        withContext(Dispatchers.IO) {
+            try {
+                val existingBudget = budgetDao.getBudgetByCategorySync(category, userId, monthYear)
+                if (existingBudget != null) {
+                    // Delete from Supabase first
+                    try {
+                        supabase.from("budgets").delete {
+                            filter { eq("id", existingBudget.id) }
+                        }
+                        Log.d(TAG, "Deleted budget from Supabase: ${existingBudget.id}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to delete budget from Supabase", e)
+                    }
+
+                    // Delete locally
+                    budgetDao.deleteBudget(existingBudget)
+                    Log.d(TAG, "Deleted budget locally: $category for $monthYear")
+                }
+                Unit // Ensure the block evaluates to Unit
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to delete budget", e)
+            }
+        }
     }
 
-    suspend fun deleteBudgetByCategory(categoryId: String) {
-        budgetDao.deleteBudgetByCategory(categoryId)
+    // ==================== SYNC HELPERS ====================
+
+    private suspend fun syncBudgetToCloud(budget: Budget) {
+        try {
+            val remoteBudget = RemoteBudget(
+                id = budget.id,
+                userId = budget.userId,
+                amount = budget.amount,
+                category = budget.category,
+                monthYear = budget.monthYear
+            )
+
+            supabase.from("budgets").upsert(remoteBudget)
+
+            // Mark as synced
+            budgetDao.markAsSynced(budget.id)
+            Log.d(TAG, "Synced budget to Supabase: ${budget.id}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to sync budget to Supabase", e)
+            // Will be synced later via SyncManager
+        }
     }
 
-    suspend fun saveBudget(categoryId: String, amount: Long) {
-        val budget = Budget(
-            categoryId = categoryId,
-            monthlyBudget = amount,
-            updatedAt = System.currentTimeMillis()
-        )
-        budgetDao.insertBudget(budget)
+    /**
+     * Sync all unsynced budgets to Supabase.
+     * Called by SyncManager periodically.
+     */
+    suspend fun syncUnsyncedBudgets() = withContext(Dispatchers.IO) {
+        val userId = authRepository.currentUserId ?: return@withContext
+
+        val unsyncedBudgets = budgetDao.getUnsyncedBudgets(userId)
+        Log.d(TAG, "Found ${unsyncedBudgets.size} unsynced budgets")
+
+        unsyncedBudgets.forEach { budget ->
+            syncBudgetToCloud(budget)
+        }
+    }
+
+    /**
+     * Pull budgets from Supabase and merge with local data.
+     */
+    suspend fun pullBudgetsFromCloud() = withContext(Dispatchers.IO) {
+        val userId = authRepository.currentUserId ?: return@withContext
+
+        try {
+            val remoteBudgets = supabase.from("budgets")
+                .select {
+                    filter { eq("user_id", userId) }
+                }
+                .decodeList<RemoteBudget>()
+
+            Log.d(TAG, "Pulled ${remoteBudgets.size} budgets from Supabase")
+
+            remoteBudgets.forEach { remote ->
+                val existingLocal = budgetDao.getBudgetById(remote.id)
+
+                if (existingLocal == null) {
+                    // New from cloud, insert locally
+                    val localBudget = Budget(
+                        id = remote.id,
+                        userId = remote.userId,
+                        amount = remote.amount,
+                        category = remote.category,
+                        monthYear = remote.monthYear,
+                        isSynced = true
+                    )
+                    budgetDao.insertBudget(localBudget)
+                    Log.d(TAG, "Inserted budget from cloud: ${remote.id}")
+                } else if (existingLocal.isSynced) {
+                    // Update from cloud if local is already synced (cloud is source of truth)
+                    budgetDao.insertBudget(existingLocal.copy(
+                        amount = remote.amount,
+                        isSynced = true
+                    ))
+                }
+                // If local is not synced, keep local version (will be pushed on next sync)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to pull budgets from Supabase", e)
+        }
+    }
+
+    /**
+     * Full sync: Pull then push.
+     */
+    suspend fun fullSync() {
+        pullBudgetsFromCloud()
+        syncUnsyncedBudgets()
     }
 }
 

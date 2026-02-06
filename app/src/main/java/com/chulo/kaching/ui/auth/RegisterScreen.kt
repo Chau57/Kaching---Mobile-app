@@ -61,27 +61,44 @@ fun RegisterScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
     
-    // Handle auth state changes
-    LaunchedEffect(authState) {
+    // Track if initial reset has been done
+    var isInitialized by remember { mutableStateOf(false) }
+
+    // Track if we've already processed a success state to avoid duplicate toasts
+    var hasProcessedSuccess by remember { mutableStateOf(false) }
+
+    // Clear form and reset state FIRST when entering screen
+    LaunchedEffect(Unit) {
+        viewModel.clearForm()
+        viewModel.resetState()
+        isInitialized = true
+    }
+
+    // Handle auth state changes - only after initialization
+    LaunchedEffect(authState, isInitialized) {
+        // Skip processing until we've done the initial reset
+        if (!isInitialized) return@LaunchedEffect
+
         when (authState) {
             is AuthState.Success -> {
-                Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_LONG).show()
-                viewModel.resetState()
-                viewModel.clearForm()
-                onRegisterSuccess() // Use callback
-                onNavigateToLogin() // Navigate to login after successful registration
+                if (!hasProcessedSuccess) {
+                    hasProcessedSuccess = true
+                    Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_LONG).show()
+                    viewModel.resetState()
+                    viewModel.clearForm()
+                    onRegisterSuccess() // Use callback
+                    onNavigateToLogin() // Navigate to login after successful registration
+                }
             }
             is AuthState.Error -> {
                 Toast.makeText(context, (authState as AuthState.Error).message, Toast.LENGTH_LONG).show()
                 viewModel.resetState()
             }
+            is AuthState.Idle -> {
+                hasProcessedSuccess = false
+            }
             else -> {}
         }
-    }
-    
-    // Clear form when entering screen
-    LaunchedEffect(Unit) {
-        viewModel.clearForm()
     }
     
     Box(

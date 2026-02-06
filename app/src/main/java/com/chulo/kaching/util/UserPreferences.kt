@@ -7,14 +7,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * UserPreferences - Manages user profile data locally
+ * UserPreferences - Manages user profile data locally as a cache
  * Stores username, display name, email, Google account, and new transactions tracking using SharedPreferences
+ *
+ * IMPORTANT: This is a LOCAL CACHE only. The source of truth is always Supabase/Room.
+ * Call syncFromProfile() after login to update cached values.
  */
 object UserPreferences {
     private const val PREFS_NAME = "kaching_user_prefs"
     private const val KEY_USERNAME = "username"
     private const val KEY_DISPLAY_NAME = "display_name"
     private const val KEY_EMAIL = "email"
+    private const val KEY_AVATAR_URL = "avatar_url"
+    private const val KEY_USER_ID = "user_id"
     private const val KEY_LAST_VIEWED_TRANSACTIONS = "last_viewed_transactions_timestamp"
     private const val KEY_GOOGLE_ID = "google_id"
     private const val KEY_GOOGLE_EMAIL = "google_email"
@@ -24,8 +29,23 @@ object UserPreferences {
     private const val KEY_VIEWED_TRANSACTION_IDS = "viewed_transaction_ids"
     private const val KEY_DISMISSED_BUDGET_ALERTS = "dismissed_budget_alerts" 
 
-    private val _displayName = MutableStateFlow("Chulo User")
+    // Default value when no user is logged in
+    private const val DEFAULT_DISPLAY_NAME = "Guest"
+
+    private val _displayName = MutableStateFlow(DEFAULT_DISPLAY_NAME)
     val displayName: StateFlow<String> = _displayName.asStateFlow()
+
+    private val _username = MutableStateFlow("")
+    val username: StateFlow<String> = _username.asStateFlow()
+
+    private val _email = MutableStateFlow<String?>(null)
+    val email: StateFlow<String?> = _email.asStateFlow()
+
+    private val _avatarUrl = MutableStateFlow<String?>(null)
+    val avatarUrl: StateFlow<String?> = _avatarUrl.asStateFlow()
+
+    private val _userId = MutableStateFlow<String?>(null)
+    val userId: StateFlow<String?> = _userId.asStateFlow()
 
     private val _isGoogleLinked = MutableStateFlow(false)
     val isGoogleLinked: StateFlow<Boolean> = _isGoogleLinked.asStateFlow()
@@ -53,7 +73,11 @@ object UserPreferences {
      */
     fun init(context: Context) {
         val prefs = getPrefs(context)
-        _displayName.value = prefs.getString(KEY_DISPLAY_NAME, "Chulo User") ?: "Chulo User"
+        _userId.value = prefs.getString(KEY_USER_ID, null)
+        _displayName.value = prefs.getString(KEY_DISPLAY_NAME, DEFAULT_DISPLAY_NAME) ?: DEFAULT_DISPLAY_NAME
+        _username.value = prefs.getString(KEY_USERNAME, "") ?: ""
+        _email.value = prefs.getString(KEY_EMAIL, null)
+        _avatarUrl.value = prefs.getString(KEY_AVATAR_URL, null)
         _isGoogleLinked.value = prefs.getBoolean(KEY_IS_GOOGLE_LINKED, false)
         _googleEmail.value = prefs.getString(KEY_GOOGLE_EMAIL, null)
         _googlePhotoUrl.value = prefs.getString(KEY_GOOGLE_PHOTO_URL, null)
@@ -79,7 +103,7 @@ object UserPreferences {
      * Get the display name (username shown on home screen)
      */
     fun getDisplayName(context: Context): String {
-        return getPrefs(context).getString(KEY_DISPLAY_NAME, "Chulo User") ?: "Chulo User"
+        return getPrefs(context).getString(KEY_DISPLAY_NAME, DEFAULT_DISPLAY_NAME) ?: DEFAULT_DISPLAY_NAME
     }
 
     /**
@@ -102,6 +126,7 @@ object UserPreferences {
      */
     fun setUsername(context: Context, username: String) {
         getPrefs(context).edit().putString(KEY_USERNAME, username).apply()
+        _username.value = username
     }
 
     /**
@@ -116,10 +141,37 @@ object UserPreferences {
      */
     fun setEmail(context: Context, email: String) {
         getPrefs(context).edit().putString(KEY_EMAIL, email).apply()
+        _email.value = email
     }
 
     /**
-     * Save all user profile data at once
+     * Set the avatar URL
+     */
+    fun setAvatarUrl(context: Context, url: String?) {
+        getPrefs(context).edit().putString(KEY_AVATAR_URL, url).apply()
+        _avatarUrl.value = url
+    }
+
+    /**
+     * Save all user profile data at once (called after successful login)
+     */
+    fun saveProfile(context: Context, userId: String, displayName: String, username: String, email: String, avatarUrl: String? = null) {
+        getPrefs(context).edit()
+            .putString(KEY_USER_ID, userId)
+            .putString(KEY_DISPLAY_NAME, displayName)
+            .putString(KEY_USERNAME, username)
+            .putString(KEY_EMAIL, email)
+            .putString(KEY_AVATAR_URL, avatarUrl)
+            .apply()
+        _userId.value = userId
+        _displayName.value = displayName
+        _username.value = username
+        _email.value = email
+        _avatarUrl.value = avatarUrl
+    }
+
+    /**
+     * Convenience overload that doesn't require userId (for backward compatibility)
      */
     fun saveProfile(context: Context, displayName: String, username: String, email: String) {
         getPrefs(context).edit()
@@ -128,14 +180,20 @@ object UserPreferences {
             .putString(KEY_EMAIL, email)
             .apply()
         _displayName.value = displayName
+        _username.value = username
+        _email.value = email
     }
 
     /**
-     * Clear all user data
+     * Clear all user data (called on logout)
      */
     fun clear(context: Context) {
         getPrefs(context).edit().clear().apply()
-        _displayName.value = "Chulo User"
+        _userId.value = null
+        _displayName.value = DEFAULT_DISPLAY_NAME
+        _username.value = ""
+        _email.value = null
+        _avatarUrl.value = null
         _isGoogleLinked.value = false
         _googleEmail.value = null
         _googlePhotoUrl.value = null
@@ -250,7 +308,7 @@ object UserPreferences {
         _googlePhotoUrl.value = photoUrl
 
         // Optionally update display name if not set
-        if (displayName != null && getDisplayName(context) == "Chulo User") {
+        if (displayName != null && getDisplayName(context) == DEFAULT_DISPLAY_NAME) {
             setDisplayName(context, displayName)
         }
     }

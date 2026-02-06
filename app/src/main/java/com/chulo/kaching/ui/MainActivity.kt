@@ -10,7 +10,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.compose_demo.KachingComposeTheme
-import com.chulo.kaching.data.AuthRepository
 import com.chulo.kaching.ui.auth.AuthNavigation
 import com.chulo.kaching.ui.screens.MainScreen
 import com.chulo.kaching.util.LocaleHelper
@@ -23,8 +22,11 @@ import kotlinx.coroutines.flow.collectLatest
  */
 class MainActivity : AppCompatActivity() {
     
-    private val authRepository = AuthRepository()
-    
+    // Use shared authRepository from KachingApplication for consistent session state
+    private val authRepository by lazy {
+        (application as KachingApplication).authRepository
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.onAttach(newBase))
     }
@@ -66,6 +68,10 @@ class MainActivity : AppCompatActivity() {
     private val transactionRepository by lazy { 
         (application as KachingApplication).repository
     }
+    
+    private val syncManager by lazy {
+        (application as KachingApplication).syncManager
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +80,8 @@ class MainActivity : AppCompatActivity() {
             KachingComposeTheme {
                 // Track authentication state
                 var isAuthenticated by remember { mutableStateOf<Boolean?>(null) }
+                // Track data loading state (Splash)
+                var isDataReady by remember { mutableStateOf(false) }
                 
                 // Observe session status
                 LaunchedEffect(Unit) {
@@ -85,40 +93,103 @@ class MainActivity : AppCompatActivity() {
                         }
                         isAuthenticated = isAuth
                         
-                        // If authenticated, sync transactions
+                        // If authenticated, sync transactions and user profile
                         if (isAuth == true) {
                             lifecycleScope.launch {
-                                transactionRepository.syncTransactions()
+                                // Show Splash/Loading
+                                isDataReady = false
+                                
+                                try {
+                                    // Use SyncManager for robust sync (fixes missing data/ID issues)
+                                    syncManager.syncTransactions(this@MainActivity)
+                                    // Also sync labels if needed
+                                    // syncManager.syncGlobalLabels()
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                }
+
+                                // Sync user profile to preferences with all fields
+                                // Retry a few times if profile is not immediately available
+                                var profile = authRepository.getCurrentProfile()
+                                val userId = authRepository.currentUserId
+
+                                // Retry up to 3 times with delay if profile not found
+                                var retries = 0
+                                while (profile == null && userId != null && retries < 3) {
+                                    kotlinx.coroutines.delay(500)
+                                    profile = authRepository.getCurrentProfile()
+                                    retries++
+                                }
+
+                                if (profile != null && userId != null) {
+                                    com.chulo.kaching.util.UserPreferences.saveProfile(
+                                        context = this@MainActivity,
+                                        userId = userId,
+                                        displayName = profile.nickname,
+                                        username = profile.username,
+                                        email = profile.email ?: "",
+                                        avatarUrl = profile.avatarUrl
+                                    )
+                                }
+                                // Initialize preferences after profile sync
+                                com.chulo.kaching.util.UserPreferences.init(this@MainActivity)
+                                
+                                // Data is ready, dismiss splash
+                                isDataReady = true
                             }
+                        } else {
+                            // If not authenticated, no data needed
+                             isDataReady = true
                         }
                     }
                 }
                 
-                // Show appropriate screen based on auth state
                 when (isAuthenticated) {
                     null -> {
-                        // Loading state - can show splash/loading screen
+                        // Checking auth state...
+                         com.chulo.kaching.ui.screens.SplashScreen()
                     }
                     false -> {
                         // Not authenticated - show login/register screens
                         AuthNavigation(
                             onAuthSuccess = {
-                                isAuthenticated = true
+                                // Do nothing here. 
+                                // We rely on authRepository.sessionStatus collecting above to update isAuthenticated to true.
+                                // This ensures a Single Source of Truth and avoids race conditions/double-updates.
                             }
                         )
                     }
                     true -> {
-                        // Authenticated - show main app
-                        MainScreen(
-                            onLogout = {
-                                lifecycleScope.launch {
-                                    authRepository.signOut()
-                                    // Explicitly set state to false to force recomposition
-                                    // Though sessionStatus collector should handle it, this is immediate feedback
-                                    isAuthenticated = false
+                        if (!isDataReady) {
+                             com.chulo.kaching.ui.screens.SplashScreen()
+                        } else {
+                            // Authenticated & Ready - show main app
+                            MainScreen(
+                                onLogout = {
+                                    lifecycleScope.launch {
+                                        // Show loading/splash while we safely logout
+                                        isDataReady = false
+                                        
+                                        // Try to push any pending changes before wiping data
+                                        try {
+                                             syncManager.syncTransactions(this@MainActivity)
+                                        } catch (e: Exception) {
+                                             e.printStackTrace()
+                                             // Continue logout even if sync fails (failed safe effort)
+                                        }
+                                        
+                                        authRepository.signOut()
+                                        // CLEAR ALL USER PREFERENCES
+                                        com.chulo.kaching.util.UserPreferences.clear(this@MainActivity)
+                                        // Clear sync preferences for fresh sync on next login
+                                        getSharedPreferences("kaching_sync", MODE_PRIVATE).edit().clear().apply()
+                                        // Explicitly set state to false to force immediate UI update
+                                        isAuthenticated = false
+                                        isDataReady = false
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }

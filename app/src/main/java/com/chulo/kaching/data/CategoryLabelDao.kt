@@ -62,6 +62,42 @@ interface CategoryLabelDao {
      */
     @Query("SELECT * FROM category_labels ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getRecentLabels(limit: Int): List<CategoryLabel>
+
+    // ==================== GLOBAL SYNC QUERIES ====================
+
+    /**
+     * Get confirmed labels that haven't been uploaded to global yet.
+     */
+    @Query("""
+        SELECT * FROM category_labels 
+        WHERE userConfirmed = 1 
+        AND uploadedToGlobal = 0 
+        AND labelSource != 'global_import'
+    """)
+    suspend fun getLabelsForGlobalUpload(): List<CategoryLabel>
+
+    /**
+     * Mark a label as uploaded to global.
+     */
+    @Query("UPDATE category_labels SET uploadedToGlobal = 1 WHERE id = :id")
+    suspend fun markAsUploadedToGlobal(id: Int)
+
+    /**
+     * Get count of labels pending global upload.
+     */
+    @Query("""
+        SELECT COUNT(*) FROM category_labels 
+        WHERE userConfirmed = 1 
+        AND uploadedToGlobal = 0 
+        AND labelSource != 'global_import'
+    """)
+    suspend fun getPendingGlobalUploadCount(): Int
+
+    /**
+     * Get labels that came from global import (for training stats).
+     */
+    @Query("SELECT COUNT(*) FROM category_labels WHERE labelSource = 'global_import'")
+    suspend fun getGlobalImportCount(): Int
 }
 
 /**

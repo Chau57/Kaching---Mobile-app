@@ -2,10 +2,11 @@ package com.chulo.kaching
 
 import android.app.Application
 import com.chulo.kaching.data.AppDatabase
-  import com.chulo.kaching.data.BudgetRepository
+import com.chulo.kaching.data.BudgetRepository
 import com.chulo.kaching.data.TransactionRepository
 import com.chulo.kaching.logic.CategoryClassifierManager
 import com.chulo.kaching.logic.CategoryLabelCollector
+import com.chulo.kaching.logic.CategoryModelTrainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,10 +28,10 @@ class KachingApplication : Application() {
         com.chulo.kaching.data.SyncManager(database, authRepository) 
     }
     
-    val repository: TransactionRepository by lazy { TransactionRepository(database.transactionDao()) }
+    val repository: TransactionRepository by lazy { TransactionRepository(database.transactionDao(), authRepository) }
     
     /** Budget Repository for managing category budgets */
-    val budgetRepository: BudgetRepository by lazy { BudgetRepository(database.budgetDao()) }
+    val budgetRepository: BudgetRepository by lazy { BudgetRepository(database.budgetDao(), authRepository) }
 
     /** Category Label DAO for ML training data */
     val categoryLabelDao by lazy { database.categoryLabelDao() }
@@ -45,9 +46,14 @@ class KachingApplication : Application() {
         CategoryClassifierManager(this, categoryLabelDao)
     }
 
+    /** Category Model Trainer for preparing ML training data */
+    val modelTrainer: CategoryModelTrainer by lazy {
+        CategoryModelTrainer(this, categoryLabelDao)
+    }
+
     /** Pending Transaction Repository */
     val pendingRepository: com.chulo.kaching.data.PendingTransactionRepository by lazy {
-        com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), database.transactionDao())
+        com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), database.transactionDao(), authRepository)
     }
 
     override fun onCreate() {
@@ -68,6 +74,7 @@ class KachingApplication : Application() {
             try {
                 if (authRepository.currentUserId != null) {
                     syncManager.syncTransactions(this@KachingApplication)
+                    syncManager.syncBudgets(this@KachingApplication)
                     syncManager.syncGlobalLabels()
                 }
             } catch (e: Exception) {

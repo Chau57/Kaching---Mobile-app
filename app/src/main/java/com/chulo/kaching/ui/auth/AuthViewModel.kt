@@ -1,9 +1,8 @@
 package com.chulo.kaching.ui.auth
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.chulo.kaching.data.AuthRepository
+import com.chulo.kaching.KachingApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +23,9 @@ sealed class AuthState {
  */
 class AuthViewModel : ViewModel() {
     
-    private val authRepository = AuthRepository()
-    
+    // Use shared AuthRepository from KachingApplication for consistent session state
+    private val authRepository = KachingApplication.instance.authRepository
+
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
     

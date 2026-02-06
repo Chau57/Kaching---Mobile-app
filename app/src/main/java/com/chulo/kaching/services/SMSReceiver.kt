@@ -4,8 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import com.chulo.kaching.data.AppDatabase
-import com.chulo.kaching.data.TransactionRepository
+import com.chulo.kaching.KachingApplication
 import com.chulo.kaching.logic.ParsingEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,10 +22,10 @@ class SMSReceiver : BroadcastReceiver() {
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         if (messages.isNullOrEmpty()) return
         
-        // Get repository instance
-        val database = AppDatabase.getDatabase(context)
-        val repository = TransactionRepository(database.transactionDao())
-        
+        // Use shared repository instance from KachingApplication for proper user scoping
+        val app = context.applicationContext as KachingApplication
+        val repository = app.repository
+
         CoroutineScope(Dispatchers.IO).launch {
             for (sms in messages) {
                 val sender = sms.originatingAddress ?: continue
@@ -35,7 +34,7 @@ class SMSReceiver : BroadcastReceiver() {
                 // Try to parse the SMS
                 val transaction = ParsingEngine.parseSMS(body, sender)
                 if (transaction != null) {
-                    // Insert only if not duplicate
+                    // Insert only if not duplicate (userId will be added by repository)
                     repository.insertIfNotDuplicate(transaction)
                 }
             }

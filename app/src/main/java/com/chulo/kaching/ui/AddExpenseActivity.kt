@@ -374,24 +374,48 @@ class AddExpenseActivity : AppCompatActivity() {
         // Save to Database
         lifecycleScope.launch(Dispatchers.IO) {
             val app = application as KachingApplication
-            val transaction = com.chulo.kaching.data.Transaction(
-                id = if (editingTransactionId != -1) editingTransactionId else 0,
-                amount = amount,
-                content = if (note.isBlank()) finalCategoryName else note, // Default to Category Name if empty
-                category = finalCategoryName, // Store Name
-                timestamp = timestamp,
-                source = com.chulo.kaching.data.TransactionSource.MANUAL,
-                isExpense = isExpenseArg,
-                walletType = walletType
-                // Optional: store category ID in rawBody or separate field if needed, but 'category' is usually name
-                // Ideally schema has categoryId, but Transaction data class has 'category' string.
-                // Depending on app logic, might store ID or Name. Usually Name for display.
-                // Using finalCategoryIdForRecording if needed, but let's stick to Name as per existing pattern.
-            )
-            
+
             if (editingTransactionId != -1) {
-                app.repository.update(transaction)
+                // EDIT MODE: Fetch existing transaction to preserve sync fields (remoteId, userId)
+                val existingTransaction = app.repository.getById(editingTransactionId)
+                if (existingTransaction != null) {
+                    val updatedTransaction = existingTransaction.copy(
+                        amount = amount,
+                        content = if (note.isBlank()) finalCategoryName else note,
+                        category = finalCategoryName,
+                        timestamp = timestamp,
+                        isExpense = isExpenseArg,
+                        walletType = walletType,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    app.repository.update(updatedTransaction)
+                } else {
+                    // Fallback: existing transaction not found, create new one
+                    android.util.Log.w("AddExpense", "Existing transaction not found for edit, inserting as new")
+                    val newTransaction = com.chulo.kaching.data.Transaction(
+                        id = 0,
+                        amount = amount,
+                        content = if (note.isBlank()) finalCategoryName else note,
+                        category = finalCategoryName,
+                        timestamp = timestamp,
+                        source = com.chulo.kaching.data.TransactionSource.MANUAL,
+                        isExpense = isExpenseArg,
+                        walletType = walletType
+                    )
+                    app.repository.insert(newTransaction)
+                }
             } else {
+                // NEW MODE: Create new transaction
+                val transaction = com.chulo.kaching.data.Transaction(
+                    id = 0,
+                    amount = amount,
+                    content = if (note.isBlank()) finalCategoryName else note,
+                    category = finalCategoryName,
+                    timestamp = timestamp,
+                    source = com.chulo.kaching.data.TransactionSource.MANUAL,
+                    isExpense = isExpenseArg,
+                    walletType = walletType
+                )
                 app.repository.insert(transaction)
             }
         }

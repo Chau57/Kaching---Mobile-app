@@ -27,6 +27,8 @@ object SupabaseModule {
             install(Postgrest)
             defaultSerializer = KotlinXSerializer(Json {
                 ignoreUnknownKeys = true
+                coerceInputValues = true // Coerce null to default values
+                isLenient = true // Be lenient with malformed JSON
             })
         }
     }
