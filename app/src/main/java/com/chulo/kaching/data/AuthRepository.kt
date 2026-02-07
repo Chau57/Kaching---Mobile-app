@@ -38,14 +38,26 @@ class AuthRepository {
     private val postgrest = SupabaseModule.client.postgrest
     private val userDao = KachingApplication.instance.database.userProfileDao()
 
+    // SharedPreferences for persisting linked profile ID across app restarts
+    private val prefs = KachingApplication.instance.getSharedPreferences("auth_prefs", android.content.Context.MODE_PRIVATE)
+    private val PREF_LINKED_PROFILE_ID = "linked_profile_user_id"
+
     // Suffix for converting username to email for Supabase Auth
     private val EMAIL_DOMAIN = "@kaching.app"
 
     // Stores the linked profile's user ID when signing in via Google with a linked account
-    // This is used instead of currentUserId for all data operations (transactions, budgets, etc.)
-    // to ensure we use the original account's data, not a new Google auth account.
-    @Volatile
-    private var _linkedProfileUserId: String? = null
+    // PERSISTED to SharedPreferences to survive app restarts.
+    private var _linkedProfileUserId: String?
+        get() = prefs.getString(PREF_LINKED_PROFILE_ID, null)
+        set(value) {
+            prefs.edit().apply {
+                if (value != null) {
+                    putString(PREF_LINKED_PROFILE_ID, value)
+                } else {
+                    remove(PREF_LINKED_PROFILE_ID)
+                }
+            }.apply()
+        }
 
     val sessionStatus: Flow<SessionStatus> = auth.sessionStatus
 
@@ -645,7 +657,7 @@ class AuthRepository {
      * @return true if update was successful, false otherwise
      */
     suspend fun updateNickname(newNickname: String): Boolean {
-        val userId = currentUserId ?: run {
+        val userId = effectiveUserId ?: run {
             Log.e("AuthRepository", "updateNickname: No current user")
             return false
         }

@@ -10,11 +10,25 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import com.chulo.kaching.util.UserPreferences
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class RemotePendingTransaction(
+    val id: Long? = null,
+    @SerialName("user_id") val userId: String,
+    val amount: Long,
+    val content: String,
+    val category: String,
+    val timestamp: Long,
+    val source: String,
+    @SerialName("raw_body") val rawBody: String? = null,
+    @SerialName("is_expense") val isExpense: Boolean,
+    @SerialName("detected_at") val detectedAt: Long
+)
 
 /**
- * Repository for managing pending transactions.
- * All operations are scoped to the current logged-in user.
- * Syncs with Supabase for cross-device persistence.
+ * Repository for managing pending transactions with Supabase sync.
  */
 class PendingTransactionRepository(
     private val pendingDao: PendingTransactionDao,
@@ -26,30 +40,22 @@ class PendingTransactionRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
-        return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.effectiveUserId
-            if (userId != null) {
-                provider(userId)
-            } else {
-                flowOf(default)
+        return authRepository.sessionStatus.flatMapLatest { status ->
+            when (status) {
+                is io.github.jan.supabase.gotrue.SessionStatus.Authenticated -> {
+                    authRepository.effectiveUserId?.let { provider(it) } ?: flowOf(default)
+                }
+                else -> flowOf(default)
             }
         }
     }
 
-    /**
-     * Get all pending transactions for current user.
-     */
     suspend fun getAllPending(): List<PendingTransaction> = withContext(Dispatchers.IO) {
-        val userId = authRepository.effectiveUserId ?: return@withContext emptyList()
-        pendingDao.getAllForUser(userId)
+        authRepository.effectiveUserId?.let { pendingDao.getAllForUser(it) } ?: emptyList()
     }
 
-    /**
-     * Get count of pending transactions for current user.
-     */
     suspend fun getPendingCount(): Int = withContext(Dispatchers.IO) {
-        val userId = authRepository.effectiveUserId ?: return@withContext 0
-        pendingDao.getCountForUser(userId)
+        authRepository.effectiveUserId?.let { pendingDao.getCountForUser(it) } ?: 0
     }
 
     /**
@@ -69,19 +75,12 @@ class PendingTransactionRepository(
         default = emptyList()
     )
 
-    /**
-     * Get a specific pending transaction by ID.
-     */
     suspend fun getById(id: Int): PendingTransaction? = withContext(Dispatchers.IO) {
         pendingDao.getById(id)
     }
 
-    /**
-     * Delete a pending transaction by ID.
-     * Ensures the transaction belongs to the current user.
-     */
     suspend fun deleteById(id: Int) = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
         val pending = pendingDao.getById(id)
         if (pending != null && pending.userId == userId) {
             // Delete from Supabase first
@@ -99,10 +98,6 @@ class PendingTransactionRepository(
         }
     }
 
-    /**
-     * Approve a pending transaction: move to main table and remove from pending.
-     * Uses TransactionRepository to ensure proper sync to Supabase.
-     */
     suspend fun approveTransaction(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
         val userId = authRepository.effectiveUserId ?: return@withContext
         if (pendingTransaction.userId == userId) {
@@ -126,9 +121,6 @@ class PendingTransactionRepository(
         }
     }
 
-    /**
-     * Reject a pending transaction: remove from pending.
-     */
     suspend fun rejectTransaction(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
         val userId = authRepository.effectiveUserId ?: return@withContext
         if (pendingTransaction.userId == userId) {
@@ -147,9 +139,6 @@ class PendingTransactionRepository(
         }
     }
     
-    /**
-     * Reject ALL pending transactions for the current user.
-     */
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         val userId = authRepository.currentUserId ?: return@withContext
         
@@ -164,17 +153,22 @@ class PendingTransactionRepository(
         }
         
         pendingDao.deleteAllForUser(userId)
+
+        try {
+            supabase.from("pending_transactions").delete {
+                filter { eq("user_id", userId) }
+            }
+        } catch (e: Exception) {
+            Log.e("PendingRepo", "Supabase delete all failed: ${e.message}")
+        }
     }
     
     /**
-     * Add a transaction to pending state (e.g. from SMS receiver).
-     * Returns the inserted row ID.
-     * Uses context fallback for userId when AuthRepository.currentUserId is null
-     * (e.g., when called from background notification service).
+     * Add pending transaction from notification service.
+     * Falls back to UserPreferences for userId when called from background.
      */
     suspend fun addPending(pendingTransaction: PendingTransaction, context: Context? = null): Long = withContext(Dispatchers.IO) {
-        // Try authRepository first, fall back to UserPreferences for background services
-        val userId = authRepository.currentUserId
+        val userId = authRepository.effectiveUserId
             ?: context?.let { UserPreferences.getUserId(it) }
             ?: return@withContext -1L
         

@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.flowOf
 import java.util.Calendar
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.from
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
 /**
  * Repository for Transaction data.
@@ -18,72 +16,51 @@ class TransactionRepository(
     private val transactionDao: TransactionDao,
     private val authRepository: AuthRepository
 ) {
-
-    // Supabase dependencies
     private val postgrest = SupabaseModule.client.postgrest
 
-    // ==================== OBSERVABLE DATA ====================
-    
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
-        return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.effectiveUserId
-            if (userId != null) {
-                provider(userId)
-            } else {
-                kotlinx.coroutines.flow.flowOf(default)
+        return authRepository.sessionStatus.flatMapLatest { status ->
+            when (status) {
+                is io.github.jan.supabase.gotrue.SessionStatus.Authenticated -> {
+                    authRepository.effectiveUserId?.let { provider(it) } ?: flowOf(default)
+                }
+                is io.github.jan.supabase.gotrue.SessionStatus.NotAuthenticated -> flowOf(default)
+                else -> flowOf(default)
             }
         }
     }
 
-    /** All transactions as Flow */
     val allTransactions: Flow<List<Transaction>> = userScopedFlow(
         provider = { userId -> transactionDao.getAllTransactions(userId) },
         default = emptyList()
     )
     
-    /** Total balance as Flow */
     val totalBalance: Flow<Long> = userScopedFlow(
         provider = { userId -> transactionDao.getTotalBalance(userId) },
         default = 0L
     )
     
-    /** Get start of current month timestamp */
     private fun getMonthStartTimestamp(): Long {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.DAY_OF_MONTH, 1)
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        return calendar.timeInMillis
+        return Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
     }
     
-    /** Total spending this month */
     fun getTotalSpendingThisMonth(): Flow<Long> = userScopedFlow(
         provider = { userId -> transactionDao.getTotalSpendingThisMonth(userId, getMonthStartTimestamp()) },
         default = 0L
     )
     
-    /** Total income this month */
     fun getTotalIncomeThisMonth(): Flow<Long> = userScopedFlow(
         provider = { userId -> transactionDao.getTotalIncomeThisMonth(userId, getMonthStartTimestamp()) },
         default = 0L
     )
     
-    /** Spending by category this month */
-    fun getSpendingByCategory(): Flow<List<CategoryTotal>> = userScopedFlow(
-        provider = { userId -> transactionDao.getSpendingByCategory(userId, getMonthStartTimestamp()) },
-        default = emptyList()
-    )
-    
-    /** Transactions this month */
-    fun getTransactionsThisMonth(): Flow<List<Transaction>> = userScopedFlow(
-        provider = { userId -> transactionDao.getTransactionsThisMonth(userId, getMonthStartTimestamp()) },
-        default = emptyList()
-    )
-    
-    /** Recent transactions */
     fun getRecentTransactions(limit: Int = 10): Flow<List<Transaction>> = userScopedFlow(
         provider = { userId -> transactionDao.getRecentTransactions(userId, limit) },
         default = emptyList()
@@ -92,34 +69,23 @@ class TransactionRepository(
     // ==================== CRUD OPERATIONS ====================
     
     suspend fun insert(transaction: Transaction): Long {
-        // Prepare transaction with current user ID
-        val userId = authRepository.effectiveUserId ?: run {
-            Log.e("TransactionRepo", "INSERT FAILED: No effective user ID!")
-            return -1L // Prevent insert if no user
-        }
-        
-        Log.d("TransactionRepo", "Inserting transaction for user=$userId, amount=${transaction.amount}")
-        
+        val userId = authRepository.effectiveUserId ?: return -1L
+
         val transactionWithUser = transaction.copy(
-            userId = userId, // Ensure userId is attached for RLS
+            userId = userId,
             updatedAt = System.currentTimeMillis()
         )
         
-        // Check for duplicate with user context
         if (isDuplicate(transactionWithUser.amount, transactionWithUser.timestamp)) {
-            Log.w("TransactionRepo", "Insert skipped: Duplicate detected")
             return -1L
         }
         
-        // First save to local Room DB
         val localId = transactionDao.insert(transactionWithUser)
-        Log.d("TransactionRepo", "Saved to local Room DB with id=$localId")
-        
-        // Sync to Cloud using proper DTO format
+
+        // Sync to Supabase
         try {
-            // Use shared DTO
             val remoteTransaction = SyncRemoteTransaction(
-                id = null, // Let Supabase generate ID
+                id = null,
                 userId = userId,
                 amount = transactionWithUser.amount,
                 content = transactionWithUser.content,
@@ -130,65 +96,35 @@ class TransactionRepository(
                 walletType = transactionWithUser.walletType.name
             )
 
-            Log.d("TransactionRepo", "Pushing to Supabase...")
-            
-            // Insert to Supabase and get the generated remote ID
             val result = postgrest.from("transactions").insert(remoteTransaction) {
                 select()
             }.decodeSingleOrNull<SyncRemoteTransaction>()
 
-            Log.d("TransactionRepo", "Supabase returned id=${result?.id}")
-            
-            // Update local record with remote ID for future sync
             if (result?.id != null) {
                 transactionDao.update(transactionWithUser.copy(
                     id = localId.toInt(),
                     remoteId = result.id.toString()
                 ))
-                Log.d("TransactionRepo", "Updated local record with remoteId=${result.id}")
-            } else {
-                Log.w("TransactionRepo", "Supabase insert did NOT return an ID. Check RLS policies!")
             }
         } catch (e: Exception) {
-            Log.e("TransactionRepo", "SUPABASE INSERT FAILED: ${e.message}", e)
-            // Transaction is still saved locally, will sync later via SyncManager
+            Log.e("TransactionRepo", "Supabase insert failed: ${e.message}")
         }
         
         return localId
     }
     
     suspend fun update(transaction: Transaction) {
-        val userId = authRepository.effectiveUserId
-        if (userId == null) {
-            Log.e("TransactionRepo", "UPDATE FAILED: No effective user ID!")
-            return
-        }
+        val userId = authRepository.effectiveUserId ?: return
 
-        // Allow update if transaction belongs to current user OR if it's a legacy transaction with null userId
-        if (transaction.userId != null && transaction.userId != userId) {
-            Log.e("TransactionRepo", "UPDATE FAILED: Transaction belongs to different user")
-            return
-        }
+        if (transaction.userId != null && transaction.userId != userId) return
 
-        // Ensure userId is set for legacy transactions
-        val transactionToUpdate = if (transaction.userId == null) {
-            transaction.copy(userId = userId)
-        } else {
-            transaction
-        }
-
-        // 1. Update Local
+        val transactionToUpdate = transaction.copy(userId = transaction.userId ?: userId)
         transactionDao.update(transactionToUpdate)
 
-        // 2. Update Cloud
+        // Update Supabase
         try {
-            // If it doesn't have a remote ID, we can't update it yet (SyncManager will handle it)
-            val remoteIdStr = transactionToUpdate.remoteId ?: return
-            val remoteId = remoteIdStr.toLongOrNull() ?: return
+            val remoteId = transactionToUpdate.remoteId?.toLongOrNull() ?: return
 
-            Log.d("TransactionRepo", "Updating Supabase transaction id=$remoteId")
-
-            // Use shared DTO
             val remoteTransaction = SyncRemoteTransaction(
                 id = null,
                 userId = userId,
@@ -204,63 +140,42 @@ class TransactionRepository(
             postgrest.from("transactions").update(remoteTransaction) {
                 filter { eq("id", remoteId) }
             }
-            Log.d("TransactionRepo", "Supabase update successful")
         } catch (e: Exception) {
-            Log.e("TransactionRepo", "Failed to update Supabase transaction: ${e.message}", e)
+            Log.e("TransactionRepo", "Supabase update failed: ${e.message}")
         }
     }
 
-    
     suspend fun delete(transaction: Transaction) {
-        val userId = authRepository.effectiveUserId
-        if (userId != null && (transaction.userId == userId || transaction.userId == null)) {
-             // 1. Delete Local
-             transactionDao.delete(transaction)
-             
-             // 2. Delete Remote
-             try {
-                 val remoteIdStr = transaction.remoteId ?: return
-                 // Verify parsing
-                 val remoteId = remoteIdStr.toLongOrNull() ?: return
-                 
-                 Log.d("TransactionRepo", "Deleting Supabase transaction id=$remoteId")
-                 
-                 postgrest.from("transactions").delete {
-                     filter { eq("id", remoteId) }
-                 }
-                 Log.d("TransactionRepo", "Supabase delete successful")
-             } catch (e: Exception) {
-                 Log.e("TransactionRepo", "Failed to delete Supabase transaction: ${e.message}", e)
-             }
+        val userId = authRepository.effectiveUserId ?: return
+        if (transaction.userId != userId && transaction.userId != null) return
+
+        transactionDao.delete(transaction)
+
+        try {
+            val remoteId = transaction.remoteId?.toLongOrNull() ?: return
+            postgrest.from("transactions").delete {
+                filter { eq("id", remoteId) }
+            }
+        } catch (e: Exception) {
+            Log.e("TransactionRepo", "Supabase delete failed: ${e.message}")
         }
     }
 
     suspend fun deleteById(id: Int) {
-        val userId = authRepository.effectiveUserId
-        if (userId != null) {
-            // Fetch the full transaction to get remoteId for Supabase deletion
-            val transaction = transactionDao.getTransactionById(id, userId)
-            if (transaction != null) {
-                delete(transaction)
-            } else {
-                transactionDao.deleteById(id)
-            }
+        val userId = authRepository.effectiveUserId ?: return
+        val transaction = transactionDao.getTransactionById(id, userId)
+        if (transaction != null) {
+            delete(transaction)
+        } else {
+            transactionDao.deleteById(id)
         }
     }
 
     suspend fun getById(id: Int): Transaction? {
-        val userId = authRepository.effectiveUserId ?: return null
-        return transactionDao.getTransactionById(id, userId)
+        return authRepository.effectiveUserId?.let { transactionDao.getTransactionById(id, it) }
     }
 
-    /**
-     * Sync transactions between Cloud and Local
-     */
-
-    
-    // ==================== DEDUPLICATION ====================
-    
-    suspend fun isDuplicate(amount: Long, timestamp: Long): Boolean {
+    private suspend fun isDuplicate(amount: Long, timestamp: Long): Boolean {
         val userId = authRepository.effectiveUserId ?: return false
         return transactionDao.findDuplicate(userId, amount, timestamp) != null
     }

@@ -62,12 +62,21 @@ interface BudgetDao {
     @Query("""
         SELECT category, SUM(amount) as totalBudget 
         FROM budgets 
-        WHERE userId = :userId AND monthYear = :monthYear 
+        WHERE userId = :userId AND monthYear = :monthYear AND category != '_total_budget_'
         GROUP BY category
     """)
     fun getBudgetTotals(userId: String, monthYear: String): Flow<List<BudgetCategoryTotal>>
 
-    @Query("SELECT SUM(amount) FROM budgets WHERE userId = :userId AND monthYear = :monthYear")
+    /** Sum of all category budgets (excluding the dedicated Total Budget) */
+    @Query("SELECT SUM(amount) FROM budgets WHERE userId = :userId AND monthYear = :monthYear AND category != '_total_budget_'")
+    fun getSumOfCategoryBudgets(userId: String, monthYear: String): Flow<Long?>
+
+    /** Get the dedicated Total Budget if set */
+    @Query("SELECT * FROM budgets WHERE userId = :userId AND monthYear = :monthYear AND category = '_total_budget_' LIMIT 1")
+    fun getTotalBudgetEntry(userId: String, monthYear: String): Flow<Budget?>
+
+    /** Legacy - kept for compatibility, returns sum of all category budgets */
+    @Query("SELECT SUM(amount) FROM budgets WHERE userId = :userId AND monthYear = :monthYear AND category != '_total_budget_'")
     fun getTotalBudget(userId: String, monthYear: String): Flow<Long?>
 }
 

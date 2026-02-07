@@ -45,8 +45,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewTransactionsScreen(
-    onBack: () -> Unit,
-    _onMarkAsViewed: () -> Unit
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
