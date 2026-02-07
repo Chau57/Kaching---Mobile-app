@@ -1,5 +1,6 @@
 package com.chulo.kaching.data
 
+import android.annotation.SuppressLint
 import android.util.Log
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
@@ -7,9 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.InternalSerializationApi
 
 // DTO for remote transactions - MUST match Supabase schema EXACTLY
 // Defined at package level for proper Kotlin serialization support
+@SuppressLint("UnsafeOptInUsageError")
 @Serializable
 data class SyncRemoteTransaction(
     val id: Long? = null, // Supabase int8 - auto-generated
@@ -24,6 +27,7 @@ data class SyncRemoteTransaction(
     // NOTE: raw_body, updated_at, is_deleted do NOT exist in Supabase
 )
 
+@SuppressLint("UnsafeOptInUsageError")
 @Serializable
 data class SyncRemoteCategoryLabel(
     val id: String? = null,
@@ -39,6 +43,7 @@ data class SyncRemoteCategoryLabel(
     @SerialName("is_deleted") val isDeleted: Boolean
 )
 
+@SuppressLint("UnsafeOptInUsageError")
 @Serializable
 data class SyncGlobalTrainingLabel(
     val id: Long? = null,
@@ -52,10 +57,13 @@ data class SyncGlobalTrainingLabel(
     @SerialName("created_at") val createdAt: String? = null
 )
 
+
+
 /**
  * Manages synchronization between local Room DB and Supabase.
  * Strategy: Last-Write-Wins based on updatedAt.
  */
+@OptIn(InternalSerializationApi::class)
 class SyncManager(
     private val database: AppDatabase,
     private val authRepository: AuthRepository
@@ -395,68 +403,7 @@ class SyncManager(
         return true
     }
 
-    /**
-     * Sync custom categories between local Room and Supabase.
-     */
-    suspend fun syncCustomCategories(context: android.content.Context) = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
-        val dao = database.customCategoryDao()
+    // Custom Category feature removed.
 
-        // 1. PUSH local custom categories to Supabase
-        try {
-            val localCategories = dao.getAllSync()
-            localCategories.forEach { local ->
-                try {
-                    val remote = RemoteCustomCategory(
-                        id = local.id,
-                        userId = userId,
-                        name = local.name,
-                        iconResId = local.iconResId,
-                        iconEmoji = local.iconEmoji,
-                        isExpense = local.isExpense,
-                        parentGroup = local.parentGroup,
-                        colorHex = local.colorHex,
-                        createdAt = local.createdAt,
-                        isDeleted = local.isDeleted
-                    )
-                    supabase.from("custom_categories").upsert(remote)
-                } catch (e: Exception) {
-                    Log.e("Sync", "Failed to push custom category ${local.id}", e)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("Sync", "Failed to get local custom categories", e)
-        }
-
-        // 2. PULL remote custom categories
-        try {
-            val remoteCategories = supabase.from("custom_categories")
-                .select(columns = Columns.ALL) {
-                    filter { eq("user_id", userId) }
-                }.decodeList<RemoteCustomCategory>()
-
-            remoteCategories.forEach { remote ->
-                val existing = dao.getByIdSync(remote.id)
-                if (existing == null) {
-                    dao.insert(
-                        CustomCategory(
-                            id = remote.id,
-                            name = remote.name,
-                            iconResId = remote.iconResId,
-                            iconEmoji = remote.iconEmoji,
-                            isExpense = remote.isExpense,
-                            parentGroup = remote.parentGroup,
-                            colorHex = remote.colorHex,
-                            createdAt = remote.createdAt,
-                            userId = userId,
-                            isDeleted = remote.isDeleted
-                        )
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("Sync", "Failed to pull custom categories", e)
-        }
-    }
 }
 
