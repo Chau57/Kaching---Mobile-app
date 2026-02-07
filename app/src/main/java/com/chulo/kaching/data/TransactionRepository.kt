@@ -27,7 +27,7 @@ class TransactionRepository(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
         return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.currentUserId
+            val userId = authRepository.effectiveUserId
             if (userId != null) {
                 provider(userId)
             } else {
@@ -93,8 +93,8 @@ class TransactionRepository(
     
     suspend fun insert(transaction: Transaction): Long {
         // Prepare transaction with current user ID
-        val userId = authRepository.currentUserId ?: run {
-            Log.e("TransactionRepo", "INSERT FAILED: No current user ID!")
+        val userId = authRepository.effectiveUserId ?: run {
+            Log.e("TransactionRepo", "INSERT FAILED: No effective user ID!")
             return -1L // Prevent insert if no user
         }
         
@@ -158,9 +158,9 @@ class TransactionRepository(
     }
     
     suspend fun update(transaction: Transaction) {
-        val userId = authRepository.currentUserId
+        val userId = authRepository.effectiveUserId
         if (userId == null) {
-            Log.e("TransactionRepo", "UPDATE FAILED: No current user ID!")
+            Log.e("TransactionRepo", "UPDATE FAILED: No effective user ID!")
             return
         }
 
@@ -212,7 +212,7 @@ class TransactionRepository(
 
     
     suspend fun delete(transaction: Transaction) {
-        val userId = authRepository.currentUserId
+        val userId = authRepository.effectiveUserId
         if (userId != null && (transaction.userId == userId || transaction.userId == null)) {
              // 1. Delete Local
              transactionDao.delete(transaction)
@@ -236,7 +236,7 @@ class TransactionRepository(
     }
 
     suspend fun deleteById(id: Int) {
-        val userId = authRepository.currentUserId
+        val userId = authRepository.effectiveUserId
         if (userId != null) {
             // Fetch the full transaction to get remoteId for Supabase deletion
             val transaction = transactionDao.getTransactionById(id, userId)
@@ -249,7 +249,7 @@ class TransactionRepository(
     }
 
     suspend fun getById(id: Int): Transaction? {
-        val userId = authRepository.currentUserId ?: return null
+        val userId = authRepository.effectiveUserId ?: return null
         return transactionDao.getTransactionById(id, userId)
     }
 
@@ -261,7 +261,7 @@ class TransactionRepository(
     // ==================== DEDUPLICATION ====================
     
     suspend fun isDuplicate(amount: Long, timestamp: Long): Boolean {
-        val userId = authRepository.currentUserId ?: return false
+        val userId = authRepository.effectiveUserId ?: return false
         return transactionDao.findDuplicate(userId, amount, timestamp) != null
     }
     

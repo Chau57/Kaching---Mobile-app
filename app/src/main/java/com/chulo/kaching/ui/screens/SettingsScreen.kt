@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -45,6 +46,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.chulo.kaching.data.AuthRepository
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.jsonPrimitive
 
 @Composable
 fun SettingsScreen(onLogout: () -> Unit = {}) {
@@ -62,7 +64,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     
     // Auth callback handled by parent
     var showLogoutDialog by remember { mutableStateOf(false) }
-    
+
     // User profile from preferences
     val displayName by UserPreferences.displayName.collectAsState()
     val userAvatarUrl by UserPreferences.avatarUrl.collectAsState()
@@ -88,7 +90,63 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     // AuthRepository for checking Gmail conflicts
     val authRepository = app.authRepository
 
-    // Google Sign-In Launcher
+    // Dialog states
+    var showGmailConflictDialog by remember { mutableStateOf(false) }
+    var conflictLinkedUsername by remember { mutableStateOf("") }
+
+    // Gmail Conflict Dialog - Shows centered message
+    if (showGmailConflictDialog) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showGmailConflictDialog = false }
+        ) {
+            androidx.compose.material3.Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "⚠️",
+                        fontSize = 48.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Gmail Account Already In Use",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color(0xFFE53935),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = if (conflictLinkedUsername.isNotEmpty())
+                            "This Gmail is already linked to account '$conflictLinkedUsername'. Please use that account or unlink it first."
+                        else
+                            "This Gmail is already linked to another account.",
+                        fontSize = 14.sp,
+                        color = Color.Gray,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = { showGmailConflictDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                    ) {
+                        Text("OK")
+                    }
+                }
+            }
+        }
+    }
+
+    // Google Sign-In Launcher - handles result from Google OAuth
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -98,36 +156,69 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                 val account = task.getResult(ApiException::class.java)
                 val email = account.email ?: ""
                 val photoUrl = account.photoUrl?.toString()
+                val idToken = account.idToken
 
-                // Check if this Gmail is already linked to another account
+                // Check if there's a pending link request
+                val pendingUserId = UserPreferences.getPendingGoogleLink(context)
+
                 scope.launch {
-                    val isAlreadyLinked = authRepository.isGoogleEmailAlreadyLinked(email)
-                    if (isAlreadyLinked) {
-                        Toast.makeText(
-                            context,
-                            "This Gmail is already linked to another account",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
-                    }
+                    try {
+                        if (pendingUserId != null && idToken != null) {
+                            // Pending link flow: link Google to the original user
+                            android.util.Log.d("SettingsScreen", "Processing pending Google link for user: $pendingUserId")
+                            
+                            val success = authRepository.completePendingGoogleLink(
+                                googleEmail = email,
+                                pendingUserId = pendingUserId,
+                                currentAuthUserId = authRepository.currentUserId ?: pendingUserId,
+                                avatarUrl = photoUrl
+                            )
 
-                    // Link the account in Supabase
-                    val success = authRepository.linkGoogleEmail(email, photoUrl)
-                    if (success) {
-                        // Also save to local preferences
-                        UserPreferences.linkGoogleAccount(
-                            context = context,
-                            googleId = account.id ?: "",
-                            email = email,
-                            displayName = account.displayName,
-                            photoUrl = photoUrl
-                        )
-                        Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "Failed to link Google account", Toast.LENGTH_LONG).show()
+                            if (success) {
+                                // Save to local preferences
+                                UserPreferences.linkGoogleAccount(
+                                    context = context,
+                                    googleId = account.id ?: "",
+                                    email = email,
+                                    displayName = account.displayName,
+                                    photoUrl = photoUrl
+                                )
+                                Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to link Google account", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            // No pending link - just save metadata (fallback)
+                            val linkResult = authRepository.linkGoogleEmail(email, photoUrl)
+                            if (linkResult.success) {
+                                UserPreferences.linkGoogleAccount(
+                                    context = context,
+                                    googleId = account.id ?: "",
+                                    email = email,
+                                    displayName = account.displayName,
+                                    photoUrl = photoUrl
+                                )
+                                Toast.makeText(context, "Google account linked successfully!", Toast.LENGTH_SHORT).show()
+                            } else if (linkResult.errorCode == "GOOGLE_EMAIL_ALREADY_LINKED") {
+                                conflictLinkedUsername = linkResult.linkedUsername ?: ""
+                                showGmailConflictDialog = true
+                            } else {
+                                Toast.makeText(context, linkResult.error ?: "Failed to link", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } catch (e: com.chulo.kaching.data.AuthRepository.GmailAlreadyLinkedException) {
+                        conflictLinkedUsername = e.linkedUsername
+                        showGmailConflictDialog = true
+                    } catch (e: Exception) {
+                        android.util.Log.e("SettingsScreen", "Link failed: ${e.message}", e)
+                        Toast.makeText(context, "Failed to link: ${e.message}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        // Always clear pending state
+                        UserPreferences.clearPendingGoogleLink(context)
                     }
                 }
             } catch (e: ApiException) {
+                UserPreferences.clearPendingGoogleLink(context)
                 val errorMessage = when (e.statusCode) {
                     12500 -> "Google Sign-In failed: Update Google Play Services"
                     12501 -> "Sign-in was cancelled"
@@ -140,6 +231,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
             }
         } else {
             // User cancelled or other issue
+            UserPreferences.clearPendingGoogleLink(context)
             if (result.resultCode == Activity.RESULT_CANCELED) {
                 Toast.makeText(context, "Sign-in cancelled", Toast.LENGTH_SHORT).show()
             } else {
@@ -148,19 +240,37 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
         }
     }
 
-    // Function to start Google Sign-In
+    // Function to start Google Link flow
+    // This saves the current user ID, signs out, and triggers Google OAuth
+    // After Google sign-in completes, the pending link is processed in LoginScreen
     fun linkGoogleAccount() {
+        val currentUserId = authRepository.currentUserId
+        if (currentUserId == null) {
+            Toast.makeText(context, "Not logged in", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         try {
+            // Step 1: Save pending link state (will be processed after Google OAuth)
+            UserPreferences.setPendingGoogleLink(context, currentUserId)
+            android.util.Log.d("SettingsScreen", "Saved pending Google link for user: $currentUserId")
+
+            // Step 2: Start Google Sign-In flow
+            // We'll sign out of Supabase AFTER Google returns, 
+            // so we can complete the link in the same flow
             val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(context.getString(R.string.default_web_client_id))
                 .requestEmail()
                 .requestProfile()
                 .build()
             val googleSignInClient = GoogleSignIn.getClient(context, gso)
-            // Sign out first to allow account selection
+            
+            // Sign out of Google first to allow account selection
             googleSignInClient.signOut().addOnCompleteListener {
                 googleSignInLauncher.launch(googleSignInClient.signInIntent)
             }
         } catch (e: Exception) {
+            UserPreferences.clearPendingGoogleLink(context)
             Toast.makeText(context, "Failed to start sign-in: ${e.message}", Toast.LENGTH_LONG).show()
             android.util.Log.e("GoogleSignIn", "Error starting sign-in", e)
         }
@@ -197,6 +307,25 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
 
         // Initialize user preferences
         UserPreferences.init(context)
+
+        // Auto-link Google if signed in via Google (User Request)
+        val currentUser = authRepository.currentUserOrNull
+        if (currentUser != null) {
+            val appMetadata = currentUser.appMetadata
+            val provider = appMetadata?.get("provider")?.jsonPrimitive?.content
+            if (provider == "google" && !isGoogleLinked) {
+                val email = authRepository.currentSession?.user?.email
+                if (email != null) {
+                    UserPreferences.linkGoogleAccount(
+                        context = context,
+                        googleId = currentUser.id,
+                        email = email,
+                        displayName = currentUser.userMetadata?.get("full_name")?.jsonPrimitive?.content,
+                        photoUrl = currentUser.userMetadata?.get("avatar_url")?.jsonPrimitive?.content
+                    )
+                }
+            }
+        }
     }
 
     // Show ManageCategoriesScreen if active
@@ -393,26 +522,23 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
             }
         }
 
+
         // Edit Profile Dialog
         if (showEditProfileDialog) {
             EditProfileDialog(
                 currentName = displayName,
-                currentEmail = userEmail.takeIf { it != "Not set" } ?: "",
+                // currentEmail removed as per request
                 onDismiss = { showEditProfileDialog = false },
-                onSave = { name, email ->
-                    // Update local preferences immediately for UI responsiveness
+                onSave = { name ->
+                    // Update local preferences
                     UserPreferences.setDisplayName(context, name)
-                    UserPreferences.setEmail(context, email)
+                    // email update removed
                     showEditProfileDialog = false
-
-                    // Sync nickname to Supabase in background
+                    
+                    // Sync nickname
                     scope.launch {
-                        val success = authRepository.updateNickname(name)
-                        if (success) {
-                            Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Profile updated locally. Sync may have failed.", Toast.LENGTH_SHORT).show()
-                        }
+                        authRepository.updateNickname(name)
+                        Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onChangePhoto = {
@@ -486,7 +612,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = if (isGoogleLinked && googleEmail != null) googleEmail!! else "Link your Google account to sync data",
+                            text = if (isGoogleLinked && googleEmail != null) googleEmail!! else "Link your Google account",
                             fontSize = 12.sp,
                             color = if (isGoogleLinked) Color(0xFF4CAF50) else Color.Gray
                         )
@@ -580,7 +706,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                 SettingsItem(
                     icon = Icons.Outlined.Language,
                     title = "Language",
-                    subtitle = LocaleHelper.getLanguageDisplayName(context),
+                    subtitle = "English", // Hardcoded as per request
                     onClick = {
                         // For simplicity, just toggle or show toast as recreate is needed
                         Toast.makeText(context, "Language switch requires restart (Not fully impl in Compose demo)", Toast.LENGTH_SHORT).show()
@@ -761,16 +887,14 @@ fun SettingsItem(
 @Composable
 fun EditProfileDialog(
     currentName: String,
-    currentEmail: String,
     onDismiss: () -> Unit,
-    onSave: (name: String, email: String) -> Unit,
+    onSave: (name: String) -> Unit,
     onChangePhoto: () -> Unit,
     isGoogleLinked: Boolean = false,
     googleEmail: String? = null,
     onLinkGoogle: (() -> Unit)? = null
 ) {
     var nameText by remember { mutableStateOf(currentName) }
-    var emailText by remember { mutableStateOf(currentEmail) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -863,31 +987,13 @@ fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
-
-                // Email Field
-                OutlinedTextField(
-                    value = emailText,
-                    onValueChange = { emailText = it },
-                    label = { Text("Email (optional)") },
-                    placeholder = { Text("Enter your email") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Email,
-                            contentDescription = null
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (nameText.isNotBlank()) {
-                        onSave(nameText.trim(), emailText.trim())
+                        onSave(nameText.trim())
                     }
                 },
                 enabled = nameText.isNotBlank(),

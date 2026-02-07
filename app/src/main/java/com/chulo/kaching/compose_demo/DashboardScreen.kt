@@ -145,6 +145,13 @@ fun HeaderSection(
     // User display name from preferences
     val displayName by com.chulo.kaching.util.UserPreferences.displayName.collectAsState()
 
+    // Avatar URL from preferences (includes Google photo or Supabase avatar)
+    val userAvatarUrl by com.chulo.kaching.util.UserPreferences.avatarUrl.collectAsState()
+
+    // Google-linked state and photo URL
+    val isGoogleLinked by com.chulo.kaching.util.UserPreferences.isGoogleLinked.collectAsState()
+    val googlePhotoUrl by com.chulo.kaching.util.UserPreferences.googlePhotoUrl.collectAsState()
+
     // Update greeting in real-time
     LaunchedEffect(Unit) {
         while (true) {
@@ -223,15 +230,35 @@ fun HeaderSection(
                     .clip(CircleShape)
                     .background(Color.White)
             ) {
-                if (profileImageBitmap != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = profileImageBitmap!!,
-                        contentDescription = "Profile",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Default.Person, contentDescription = "Profile", tint = TextPrimary)
+                // Priority: Google Photo > Supabase Avatar > Local Photo > Default Icon
+                when {
+                    isGoogleLinked && googlePhotoUrl != null -> {
+                        coil.compose.AsyncImage(
+                            model = googlePhotoUrl,
+                            contentDescription = "Google Profile",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    userAvatarUrl != null -> {
+                        coil.compose.AsyncImage(
+                            model = userAvatarUrl,
+                            contentDescription = "Profile",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    profileImageBitmap != null -> {
+                        androidx.compose.foundation.Image(
+                            bitmap = profileImageBitmap!!,
+                            contentDescription = "Profile",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    else -> {
+                        Icon(Icons.Default.Person, contentDescription = "Profile", tint = TextPrimary)
+                    }
                 }
             }
         }

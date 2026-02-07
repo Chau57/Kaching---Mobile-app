@@ -176,8 +176,8 @@ class AuthViewModel : ViewModel() {
                 )
                 _authState.value = AuthState.Success() // No toast message for login
             } catch (e: Exception) {
-                val errorMessage = e.message ?: "Invalid username or password"
-                _authState.value = AuthState.Error(errorMessage)
+                // User Request: Display "Incorrect username or password"
+                _authState.value = AuthState.Error("Incorrect username or password")
             }
         }
     }
@@ -207,27 +207,100 @@ class AuthViewModel : ViewModel() {
                 )
                 _authState.value = AuthState.Success("Registration successful!")
             } catch (e: Exception) {
-                val errorMessage = e.message ?: "An error occurred"
-                _authState.value = AuthState.Error(errorMessage)
+                val msg = e.message ?: ""
+                if (msg.contains("already registered", ignoreCase = true) || msg.contains("unique_violation", ignoreCase = true)) {
+                    _usernameError.value = "Username already in use"
+                    _authState.value = AuthState.Idle // Keep form active
+                } else {
+                    val errorMessage = e.message ?: "An error occurred"
+                    _authState.value = AuthState.Error(errorMessage)
+                }
             }
         }
     }
     
     /**
-     * Sign in with Google ID Token (fallback method)
+     * Sign in with Google ID Token
+     * @param idToken The Google ID token
+     * @param googleEmail The user's Gmail address (used to check if linked to existing account)
+     * @param avatarUrl The Google profile picture URL (optional)
+     * @param displayName The user's display name from Google (optional)
      */
-    fun signInWithGoogle(idToken: String) {
+    fun signInWithGoogle(
+        idToken: String,
+        googleEmail: String? = null,
+        avatarUrl: String? = null,
+        displayName: String? = null
+    ) {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                authRepository.signInWithGoogle(idToken)
+                authRepository.signInWithGoogle(idToken, googleEmail, avatarUrl, displayName)
                 _authState.value = AuthState.Success() // No toast message for Google sign-in
+            } catch (e: com.chulo.kaching.data.AuthRepository.AccountMergedException) {
+                // Accounts were merged or Gmail was already linked - treat as auto-login success
+                // The user should now be logged in to the linked account
+                _authState.value = AuthState.Success()
+            } catch (e: com.chulo.kaching.data.AuthRepository.GmailAlreadyLinkedException) {
+                // Gmail is linked to an existing account - auto-login was successful
+                // The repository has already signed in the user, just proceed with success
+                _authState.value = AuthState.Success()
             } catch (e: Exception) {
                 val errorMessage = e.message ?: "Could not sign in with Google"
                 _authState.value = AuthState.Error(errorMessage)
             }
         }
     }
+
+    /**
+     * Complete a pending Google link request.
+     * Called when user started "Link Google" in Settings, signed out, and then signed in with Google.
+     * @param idToken The Google ID token (for Supabase auth)
+     * @param googleEmail The Gmail address to link
+     * @param pendingUserId The user ID that initiated the link request
+     * @param avatarUrl Optional avatar URL from Google
+     */
+    fun completePendingGoogleLink(
+        idToken: String,
+        googleEmail: String,
+        pendingUserId: String,
+        avatarUrl: String? = null
+    ) {
+        viewModelScope.launch {
+            _authState.value = AuthState.Loading
+            try {
+                // First sign in with Google to get a session
+                authRepository.signInWithGoogle(
+                    idToken = idToken,
+                    googleEmail = null, // Don't check for conflicts, we're handling it differently
+                    avatarUrl = avatarUrl,
+                    displayName = null
+                )
+                
+                val currentAuthId = authRepository.currentUserId ?: pendingUserId
+                
+                // Complete the pending link
+                val success = authRepository.completePendingGoogleLink(
+                    googleEmail = googleEmail,
+                    pendingUserId = pendingUserId,
+                    currentAuthUserId = currentAuthId,
+                    avatarUrl = avatarUrl
+                )
+                
+                if (success) {
+                    // Re-authenticate as the original user if needed
+                    // For now, just report success - the app will need to handle re-login
+                    _authState.value = AuthState.Success()
+                } else {
+                    _authState.value = AuthState.Error("Failed to complete Google link")
+                }
+            } catch (e: Exception) {
+                val errorMessage = e.message ?: "Could not complete Google link"
+                _authState.value = AuthState.Error(errorMessage)
+            }
+        }
+    }
+
 
     /**
      * Reset auth state to idle

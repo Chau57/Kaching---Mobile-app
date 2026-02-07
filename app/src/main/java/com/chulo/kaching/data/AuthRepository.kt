@@ -10,10 +10,11 @@ import io.github.jan.supabase.gotrue.providers.builtin.IDToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 
 /**
  * DTO for remote profiles table - matches Supabase schema EXACTLY
@@ -40,10 +41,31 @@ class AuthRepository {
     // Suffix for converting username to email for Supabase Auth
     private val EMAIL_DOMAIN = "@kaching.app"
 
+    // Stores the linked profile's user ID when signing in via Google with a linked account
+    // This is used instead of currentUserId for all data operations (transactions, budgets, etc.)
+    // to ensure we use the original account's data, not a new Google auth account.
+    @Volatile
+    private var _linkedProfileUserId: String? = null
+
     val sessionStatus: Flow<SessionStatus> = auth.sessionStatus
 
     val currentUserId: String?
         get() = auth.currentUserOrNull()?.id
+
+    /**
+     * Returns the effective user ID to use for all data operations.
+     * When signed in with Google and the Gmail is linked to an existing profile,
+     * this returns the linked profile's ID (so we access the original account's data).
+     * Otherwise, it returns the current auth user ID.
+     */
+    val effectiveUserId: String?
+        get() = _linkedProfileUserId ?: currentUserId
+
+    val currentUserOrNull: io.github.jan.supabase.gotrue.user.UserInfo?
+        get() = auth.currentUserOrNull()
+
+    val currentSession
+        get() = auth.currentSessionOrNull()
 
     // Returns the username (from local profile) or generated from email
     suspend fun getCurrentUsername(): String? {
@@ -53,8 +75,20 @@ class AuthRepository {
     }
 
     suspend fun getCurrentProfile(): UserProfile? {
-        val userId = currentUserId ?: return null
-        return userDao.getProfileSync(userId)
+        // First try the currentUserId (where the profile is saved for linked accounts)
+        val authId = currentUserId
+        if (authId != null) {
+            val profile = userDao.getProfileSync(authId)
+            if (profile != null) return profile
+        }
+
+        // Fallback to effectiveUserId for cases where profile might be saved under linked ID
+        val linkedId = _linkedProfileUserId
+        if (linkedId != null && linkedId != authId) {
+            return userDao.getProfileSync(linkedId)
+        }
+
+        return null
     }
 
 
@@ -141,21 +175,360 @@ class AuthRepository {
     }
 
     /**
-     * Sign in with Google ID Token
+     * Custom exception for Gmail already linked to another account
      */
-    suspend fun signInWithGoogle(idToken: String): Boolean {
+    class GmailAlreadyLinkedException(val linkedUsername: String) : Exception("Gmail is already linked to account: $linkedUsername")
+
+    /**
+     * Exception for when accounts need to be merged
+     */
+    class AccountMergedException(
+        val targetUsername: String,
+        val transactionsMoved: Int,
+        override val message: String
+    ) : Exception(message)
+
+    /**
+     * Result from server-side reconciliation
+     */
+    @Serializable
+    data class ReconcileResult(
+        val success: Boolean,
+        val action: String? = null,
+        val error: String? = null,
+        @SerialName("profile_id")
+        val profileId: String? = null,
+        val username: String? = null,
+        @SerialName("target_username")
+        val targetUsername: String? = null,
+        @SerialName("transactions_moved")
+        val transactionsMoved: Int? = null,
+        val message: String? = null,
+        @SerialName("target_auth_id")
+        val targetAuthId: String? = null,
+        @SerialName("source_auth_id")
+        val sourceAuthId: String? = null
+    )
+
+    /**
+     * Result from link Google RPC
+     */
+    @Serializable
+    data class LinkGoogleResult(
+        val success: Boolean,
+        val action: String? = null,
+        val error: String? = null,
+        @SerialName("error_code")
+        val errorCode: String? = null,
+        @SerialName("profile_id")
+        val profileId: String? = null,
+        val username: String? = null,
+        @SerialName("linked_username")
+        val linkedUsername: String? = null,
+        @SerialName("google_email")
+        val googleEmail: String? = null,
+        val message: String? = null
+    )
+
+    /**
+     * Sign in with Google ID Token
+     * Uses server-side reconciliation to handle account linking/merging safely
+     * @param idToken The Google ID token
+     * @param googleEmail The user's Gmail address
+     * @param avatarUrl The Google profile picture URL (optional)
+     * @param displayName The user's display name from Google (optional)
+     * @throws GmailAlreadyLinkedException if the Gmail is linked to a username/password account
+     * @throws AccountMergedException if accounts were merged and user needs to re-login
+     */
+    suspend fun signInWithGoogle(
+        idToken: String,
+        googleEmail: String? = null,
+        avatarUrl: String? = null,
+        displayName: String? = null
+    ): Boolean {
         return try {
+            // CRITICAL: Check if Gmail is already linked to an existing account BEFORE signing in
+            // This prevents Supabase from creating a duplicate auth.users row
+            if (googleEmail != null) {
+                // Use RPC to bypass RLS and securely check for conflicts
+                val conflictCheck = postgrest.rpc(
+                    "check_google_email_conflict",
+                    mapOf("google_email_input" to googleEmail)
+                ).decodeAs<JsonObject>()
+                
+                val isLinked = conflictCheck["is_linked"]?.jsonPrimitive?.boolean == true
+                val linkedUserId = conflictCheck["user_id"]?.jsonPrimitive?.content
+
+                if (isLinked && linkedUserId != null) {
+                    val linkedUsername = conflictCheck["username"]?.jsonPrimitive?.content ?: "unknown"
+
+                    Log.d("AuthRepository", "Gmail $googleEmail is linked to account '$linkedUsername' (id: $linkedUserId)")
+                    
+                    // CRITICAL: Set the linked profile ID so effectiveUserId returns it
+                    // This ensures all data operations (transactions, budgets, etc.) use the linked account's ID
+                    _linkedProfileUserId = linkedUserId
+                    Log.d("AuthRepository", "Set _linkedProfileUserId to $linkedUserId")
+
+                    // Sign in with Google ID Token to establish a Supabase session
+                    auth.signInWith(IDToken) {
+                        this.idToken = idToken
+                        provider = Google
+                    }
+                    
+                    val currentAuthId = auth.currentUserOrNull()?.id
+                    Log.d("AuthRepository", "Google sign-in complete. Auth ID: $currentAuthId, Linked profile ID: $linkedUserId, effectiveUserId: $effectiveUserId")
+
+                    // CRITICAL FIX: Sync the LINKED profile's data (username, nickname, etc.)
+                    // but save it under the CURRENT AUTH ID so that getCurrentProfile() can find it.
+                    // This is necessary because Google OAuth may use a different auth.users ID
+                    // than the linked profile's ID.
+                    if (currentAuthId != null) {
+                        Log.d("AuthRepository", "Syncing linked profile '$linkedUsername' data, saving under auth ID: $currentAuthId")
+                        syncProfileToLocal(linkedUserId, saveAsId = currentAuthId)
+                    } else {
+                        Log.w("AuthRepository", "No currentAuthId after Google sign-in, using linkedUserId as fallback")
+                        syncProfileToLocal(linkedUserId)
+                    }
+                    return true
+                } else if (isLinked) {
+                    // is_linked is true but user_id is null - shouldn't happen, but handle gracefully
+                    val linkedUsername = conflictCheck["username"]?.jsonPrimitive?.content ?: "unknown"
+                    Log.w("AuthRepository", "Gmail $googleEmail is linked to '$linkedUsername' but no user_id returned")
+                }
+            }
+
+            // Step 1: Sign in with Google via Supabase Auth
+            // Only proceed if Gmail is not already linked to another account
             auth.signInWith(IDToken) {
                 this.idToken = idToken
                 provider = Google
             }
             
-            // Post-login handling: Ensure profile exists - WAIT for it
-            ensureUserProfileExists()
+            val userId = currentUserId ?: run {
+                Log.e("AuthRepository", "signInWithGoogle: No user ID after sign-in")
+                return false
+            }
+
+            // Step 2: Reconcile accounts - link Google email to profile or create new profile
+            if (googleEmail != null) {
+                val reconcileResult = reconcileGoogleSignIn(
+                    googleEmail = googleEmail,
+                    currentAuthId = userId,
+                    avatarUrl = avatarUrl,
+                    displayName = displayName
+                )
+
+                Log.d("AuthRepository", "Reconcile result: $reconcileResult")
+
+                when (reconcileResult.action) {
+                    "merged" -> {
+                        // Gmail is linked to another account - sync the TARGET (linked) profile's data
+                        // but save it under the current auth ID
+                        val targetAuthId = reconcileResult.targetAuthId
+                        val targetUsername = reconcileResult.targetUsername
+                        Log.d("AuthRepository", "Gmail already linked to '$targetUsername' (id: $targetAuthId), syncing linked profile data")
+
+                        // CRITICAL: Fetch the LINKED account's profile data, but save it under
+                        // the current userId (Google auth ID) so getCurrentProfile() can find it
+                        if (targetAuthId != null) {
+                            syncProfileToLocal(targetAuthId, saveAsId = userId)
+                        } else {
+                            // Fallback to current auth ID if target is null (shouldn't happen)
+                            Log.w("AuthRepository", "targetAuthId is null in merged action, falling back to current userId")
+                            syncProfileToLocal(userId)
+                        }
+                    }
+                    "already_linked", "linked", "created" -> {
+                        // Success - sync profile to local
+                        syncProfileToLocal(userId)
+                    }
+                    "error" -> {
+                        Log.e("AuthRepository", "Reconcile error: ${reconcileResult.error}")
+                        ensureUserProfileExists()
+                    }
+                    else -> {
+                        ensureUserProfileExists()
+                    }
+                }
+            } else {
+                ensureUserProfileExists()
+            }
+
             true
+        } catch (e: GmailAlreadyLinkedException) {
+            throw e // Re-throw to be handled by UI
+        } catch (e: AccountMergedException) {
+            throw e // Re-throw
         } catch (e: Exception) {
+            Log.e("AuthRepository", "signInWithGoogle error: ${e.message}", e)
             e.printStackTrace()
             false
+        }
+    }
+
+    /**
+     * Call server-side logic to reconcile Google sign-in
+     * Checks if email is already linked and handles accordingly
+     */
+    private suspend fun reconcileGoogleSignIn(
+        googleEmail: String,
+        currentAuthId: String,
+        googleProviderId: String? = null,
+        avatarUrl: String? = null,
+        displayName: String? = null
+    ): ReconcileResult {
+        return try {
+            // Check if there's an existing profile with this google_email
+            val existingProfile = postgrest.from("profiles")
+                .select {
+                    filter { eq("google_email", googleEmail) }
+                }.decodeSingleOrNull<RemoteProfile>()
+
+            if (existingProfile != null) {
+                // Google email is already linked to an existing profile
+                if (existingProfile.id == currentAuthId) {
+                    // Same account - just update avatar if needed
+                    if (avatarUrl != null) {
+                        postgrest.from("profiles").update({
+                            set("avatar_url", avatarUrl)
+                        }) {
+                            filter { eq("id", currentAuthId) }
+                        }
+                    }
+                    return ReconcileResult(
+                        success = true,
+                        action = "already_linked",
+                        profileId = existingProfile.id,
+                        username = existingProfile.username,
+                        message = "Account already properly linked"
+                    )
+                } else {
+                    // Different account - this is a conflict!
+                    // The user needs to sign in with their original account
+                    return ReconcileResult(
+                        success = true,
+                        action = "merged",
+                        targetAuthId = existingProfile.id,
+                        sourceAuthId = currentAuthId,
+                        targetUsername = existingProfile.username,
+                        transactionsMoved = 0,
+                        message = "This Google email is linked to account '${existingProfile.username}'. Please sign in with your original credentials."
+                    )
+                }
+            }
+
+            // No existing profile with this google_email
+            // Check if current auth has a profile
+            val currentProfile = postgrest.from("profiles")
+                .select {
+                    filter { eq("id", currentAuthId) }
+                }.decodeSingleOrNull<RemoteProfile>()
+
+            if (currentProfile != null) {
+                // Profile exists - link Google to it
+                postgrest.from("profiles").update({
+                    set("google_email", googleEmail)
+                    if (googleProviderId != null) set("google_provider_id", googleProviderId)
+                    set("google_linked_at", java.time.Instant.now().toString())
+                    if (avatarUrl != null) set("avatar_url", avatarUrl)
+                }) {
+                    filter { eq("id", currentAuthId) }
+                }
+
+                return ReconcileResult(
+                    success = true,
+                    action = "linked",
+                    profileId = currentProfile.id,
+                    username = currentProfile.username,
+                    message = "Google account linked to your profile"
+                )
+            }
+
+            // No profile exists - create new one
+            val baseUsername = googleEmail.substringBefore("@").filter { it.isLetterOrDigit() }
+            val username = if (baseUsername.isNotEmpty()) baseUsername else "user_${System.currentTimeMillis()}"
+            val nickname = displayName ?: googleEmail.substringBefore("@")
+
+            val newProfile = RemoteProfile(
+                id = currentAuthId,
+                username = username,
+                nickname = nickname,
+                googleEmail = googleEmail,
+                avatarUrl = avatarUrl
+            )
+
+            try {
+                postgrest.from("profiles").insert(newProfile)
+            } catch (e: Exception) {
+                // Handle username collision - generate unique username
+                val uniqueUsername = "user_${System.currentTimeMillis()}"
+                val fallbackProfile = newProfile.copy(username = uniqueUsername)
+                postgrest.from("profiles").insert(fallbackProfile)
+            }
+
+            ReconcileResult(
+                success = true,
+                action = "created",
+                profileId = currentAuthId,
+                username = username,
+                message = "New profile created with Google account"
+            )
+        } catch (e: Exception) {
+            Log.e("AuthRepository", "reconcileGoogleSignIn error: ${e.message}", e)
+            ReconcileResult(
+                success = false,
+                action = "error",
+                error = e.message
+            )
+        }
+    }
+
+    /**
+     * Sync profile from Supabase to local Room database
+     * @param userId The profile ID to fetch from Supabase
+     * @param saveAsId Optional: The ID to use when saving locally (defaults to userId).
+     *                 This is used when syncing a linked profile - we fetch the linked
+     *                 profile's data but save it under the current auth ID so that
+     *                 getCurrentProfile() can find it.
+     */
+    private suspend fun syncProfileToLocal(userId: String, saveAsId: String? = null) {
+        try {
+            Log.d("AuthRepository", "syncProfileToLocal: Fetching profile with id=$userId, will save as=${saveAsId ?: userId}")
+
+            // Use RPC function to bypass RLS - the authenticated user may be different from
+            // the profile owner (e.g., when signing in via Google with a linked account)
+            val result = postgrest.rpc(
+                "get_profile_by_id",
+                mapOf("profile_id" to userId)
+            ).decodeAs<JsonObject>()
+
+            val found = result["found"]?.jsonPrimitive?.boolean == true
+
+            if (found) {
+                val remoteId = result["id"]?.jsonPrimitive?.content ?: userId
+                val remoteUsername = result["username"]?.jsonPrimitive?.content ?: "user"
+                val remoteNickname = result["nickname"]?.jsonPrimitive?.content ?: remoteUsername
+                val remoteAvatarUrl = result["avatar_url"]?.jsonPrimitive?.contentOrNull
+                val remoteGoogleEmail = result["google_email"]?.jsonPrimitive?.contentOrNull
+
+                // Use saveAsId if provided, otherwise use the profile's actual ID
+                val localId = saveAsId ?: remoteId
+                val localProfile = UserProfile(
+                    id = localId,
+                    username = remoteUsername,
+                    nickname = remoteNickname,
+                    email = auth.currentUserOrNull()?.email,
+                    avatarUrl = remoteAvatarUrl,
+                    googleEmail = remoteGoogleEmail
+                )
+                userDao.insertOrUpdate(localProfile)
+                Log.d("AuthRepository", "syncProfileToLocal: SUCCESS - Profile '$remoteUsername' saved with ID: $localId, googleEmail: $remoteGoogleEmail")
+            } else {
+                val error = result["error"]?.jsonPrimitive?.content ?: "Unknown error"
+                Log.w("AuthRepository", "syncProfileToLocal: No profile found in Supabase for id=$userId (error: $error)")
+            }
+        } catch (e: Exception) {
+            Log.e("AuthRepository", "syncProfileToLocal: FAILED - ${e.message}", e)
         }
     }
 
@@ -182,7 +555,7 @@ class AuthRepository {
 
             if (remoteProfile != null) {
                 // 2a. Profile exists remotely -> Sync to local
-                Log.d("AuthRepository", "Profile found in Supabase: ${remoteProfile.username}")
+                Log.d("AuthRepository", "Profile found in Supabase: ${remoteProfile.username}, googleEmail: ${remoteProfile.googleEmail}")
                 val localProfile = UserProfile(
                     id = remoteProfile.id,
                     username = remoteProfile.username,
@@ -191,7 +564,8 @@ class AuthRepository {
                     // Prefer avatar from Supabase, fall back to Google metadata
                     avatarUrl = remoteProfile.avatarUrl
                         ?: user.userMetadata?.get("avatar_url")?.jsonPrimitive?.content
-                        ?: user.userMetadata?.get("picture")?.jsonPrimitive?.content
+                        ?: user.userMetadata?.get("picture")?.jsonPrimitive?.content,
+                    googleEmail = remoteProfile.googleEmail
                 )
                 userDao.insertOrUpdate(localProfile)
                 Log.d("AuthRepository", "Profile synced to local Room DB")
@@ -224,7 +598,8 @@ class AuthRepository {
                     username = username,
                     nickname = rawName,
                     email = email,
-                    avatarUrl = googleAvatarUrl
+                    avatarUrl = googleAvatarUrl,
+                    googleEmail = email // Store Gmail for new Google sign-in users
                 )
                 
                 try {
@@ -326,49 +701,150 @@ class AuthRepository {
     }
 
     /**
-     * Link Google account to current user.
+     * Link Google account to current user (metadata only).
+     * NOTE: Supabase does not allow manual OAuth identity linking via client API.
+     * The actual identity linking happens automatically when the user signs in with Google
+     * through the signInWithGoogle flow.
+     * 
+     * This function only updates the profile metadata (google_email, avatar_url)
+     * to track which Gmail is associated with this account.
+     * 
      * @param googleEmail The Gmail address to link
      * @param avatarUrl The Google profile picture URL (optional)
-     * @return true if linking was successful, false if already linked to another account or error
+     * @return LinkGoogleResult with success/error details
      */
-    suspend fun linkGoogleEmail(googleEmail: String, avatarUrl: String? = null): Boolean {
+    suspend fun linkGoogleEmail(googleEmail: String, avatarUrl: String? = null): LinkGoogleResult {
         val userId = currentUserId ?: run {
             Log.e("AuthRepository", "linkGoogleEmail: No current user")
-            return false
+            return LinkGoogleResult(success = false, error = "Not authenticated")
         }
 
-        // Check if this email is already linked to another account
-        if (isGoogleEmailAlreadyLinked(googleEmail)) {
-            Log.w("AuthRepository", "Google email $googleEmail is already linked to another account")
-            return false
-        }
+        return try {
+            // Check if this email is already linked to another account
+            val existingProfile = postgrest.from("profiles")
+                .select {
+                    filter { eq("google_email", googleEmail) }
+                }.decodeSingleOrNull<RemoteProfile>()
 
-        try {
-            // Update Supabase profiles table
+            if (existingProfile != null && existingProfile.id != userId) {
+                // Email is already linked to another account
+                return LinkGoogleResult(
+                    success = false,
+                    error = "This Google email is already linked to another account",
+                    errorCode = "GOOGLE_EMAIL_ALREADY_LINKED",
+                    linkedUsername = existingProfile.username,
+                    action = "blocked"
+                )
+            }
+            
+            // Get current profile for return value
+            val currentProfile = postgrest.from("profiles")
+                .select {
+                    filter { eq("id", userId) }
+                }.decodeSingleOrNull<RemoteProfile>()
+
+            // Update profile metadata only (no auth.linkIdentity - not allowed by Supabase)
             postgrest.from("profiles").update({
                 set("google_email", googleEmail)
-                if (avatarUrl != null) {
-                    set("avatar_url", avatarUrl)
-                }
+                set("google_linked_at", java.time.Instant.now().toString())
+                if (avatarUrl != null) set("avatar_url", avatarUrl)
             }) {
                 filter { eq("id", userId) }
             }
-            Log.d("AuthRepository", "Google email linked in Supabase successfully")
+
+            Log.d("AuthRepository", "Google email metadata saved: $googleEmail")
 
             // Update local Room database
-            val currentProfile = userDao.getProfileSync(userId)
-            if (currentProfile != null) {
-                val updatedProfile = currentProfile.copy(
-                    avatarUrl = avatarUrl ?: currentProfile.avatarUrl
+            val localProfile = userDao.getProfileSync(userId)
+            if (localProfile != null) {
+                val updatedProfile = localProfile.copy(
+                    avatarUrl = avatarUrl ?: localProfile.avatarUrl
                 )
                 userDao.insertOrUpdate(updatedProfile)
                 Log.d("AuthRepository", "Profile updated in local Room DB")
             }
 
-            return true
+            LinkGoogleResult(
+                success = true,
+                action = "linked",
+                profileId = currentProfile?.id,
+                username = currentProfile?.username,
+                googleEmail = googleEmail,
+                message = "Google account linked successfully"
+            )
         } catch (e: Exception) {
             Log.e("AuthRepository", "Failed to link Google email: ${e.message}", e)
-            return false
+            LinkGoogleResult(success = false, error = e.message)
+        }
+    }
+
+    /**
+     * Complete a pending Google link request.
+     * Called after Google OAuth when there's a pending link from Settings.
+     * This links the Google email to the original user (before sign-out) instead of creating a new user.
+     * 
+     * @param googleEmail The Gmail address from Google OAuth
+     * @param pendingUserId The user ID that initiated the link (saved before sign-out)
+     * @param currentAuthUserId The user ID that Supabase created/logged into after Google OAuth
+     * @param avatarUrl Optional avatar URL from Google
+     * @return true if link was successful, false otherwise
+     */
+    suspend fun completePendingGoogleLink(
+        googleEmail: String,
+        pendingUserId: String,
+        currentAuthUserId: String,
+        avatarUrl: String? = null
+    ): Boolean {
+        return try {
+            Log.d("AuthRepository", "Completing pending Google link: $googleEmail -> $pendingUserId (current auth: $currentAuthUserId)")
+            
+            // Check if this Google email is already linked to another user
+            val existingProfile = postgrest.from("profiles")
+                .select {
+                    filter { eq("google_email", googleEmail) }
+                }.decodeSingleOrNull<RemoteProfile>()
+
+            if (existingProfile != null && existingProfile.id != pendingUserId) {
+                // Google email is already linked to a DIFFERENT user
+                Log.w("AuthRepository", "Google email already linked to user: ${existingProfile.username}")
+                throw GmailAlreadyLinkedException(existingProfile.username)
+            }
+
+            // Link Google email to the pending user (A)
+            postgrest.from("profiles").update({
+                set("google_email", googleEmail)
+                set("google_linked_at", java.time.Instant.now().toString())
+                if (avatarUrl != null) set("avatar_url", avatarUrl)
+            }) {
+                filter { eq("id", pendingUserId) }
+            }
+            Log.d("AuthRepository", "Google email linked to user $pendingUserId successfully")
+
+            // If Supabase created a NEW auth user (different from pendingUserId), we need to:
+            // 1. Delete the orphan profile (if created)
+            // 2. Sign out from the new user
+            // 3. The caller will need to sign in as the original user
+            if (currentAuthUserId != pendingUserId) {
+                Log.d("AuthRepository", "Cleaning up orphan user: $currentAuthUserId")
+                try {
+                    // Delete orphan profile if it exists
+                    postgrest.from("profiles").delete {
+                        filter { eq("id", currentAuthUserId) }
+                    }
+                } catch (e: Exception) {
+                    Log.w("AuthRepository", "Could not delete orphan profile: ${e.message}")
+                }
+                
+                // Sign out from the new account
+                auth.signOut()
+            }
+
+            true
+        } catch (e: GmailAlreadyLinkedException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("AuthRepository", "Failed to complete pending Google link: ${e.message}", e)
+            false
         }
     }
 
@@ -381,6 +857,7 @@ class AuthRepository {
         return try {
             postgrest.from("profiles").update({
                 set("google_email", null as String?)
+                set("google_linked_at", null as String?)
             }) {
                 filter { eq("id", userId) }
             }
@@ -425,6 +902,9 @@ class AuthRepository {
     }
 
     suspend fun signOut() {
+        // Clear linked profile ID
+        _linkedProfileUserId = null
+
         // Sign out from Supabase
         auth.signOut()
 

@@ -80,8 +80,8 @@ class SyncManager(
     )
 
     suspend fun syncTransactions(context: android.content.Context) = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: run {
-            Log.w("Sync", "syncTransactions aborted: No current user ID")
+        val userId = authRepository.effectiveUserId ?: run {
+            Log.w("Sync", "syncTransactions aborted: No effective user ID (currentUserId=${authRepository.currentUserId})")
             return@withContext
         }
         val dao = database.transactionDao()
@@ -90,7 +90,7 @@ class SyncManager(
         val lastSyncTime = sharedPrefs.getLong("last_sync_time", 0L)
         val currentSyncTime = System.currentTimeMillis()
 
-        Log.d("Sync", "=== STARTING SYNC === userId=$userId, lastSyncTime=$lastSyncTime")
+        Log.d("Sync", "=== STARTING SYNC === effectiveUserId=$userId, currentUserId=${authRepository.currentUserId}, lastSyncTime=$lastSyncTime")
 
         // 1. PUSH local changes
         // DAO signature: getUnsyncedTransactions(userId: String, lastSyncTime: Long)
@@ -221,8 +221,8 @@ class SyncManager(
      * Sync budgets between local and Supabase.
      */
     suspend fun syncBudgets() = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: run {
-            Log.w("Sync", "syncBudgets aborted: No current user ID")
+        val userId = authRepository.effectiveUserId ?: run {
+            Log.w("Sync", "syncBudgets aborted: No effective user ID")
             return@withContext
         }
 
@@ -296,7 +296,7 @@ class SyncManager(
      * - Pull global labels to enrich local training data
      */
     suspend fun syncGlobalLabels() = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId
+        val userId = authRepository.effectiveUserId
         val dao = database.categoryLabelDao()
         
         Log.d("Sync", "=== SYNCING GLOBAL LABELS ===")
@@ -401,7 +401,7 @@ class SyncManager(
      * Sync custom categories between local Room and Supabase.
      */
     suspend fun syncCustomCategories() = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
         val dao = database.customCategoryDao()
 
         // 1. PUSH local custom categories to Supabase

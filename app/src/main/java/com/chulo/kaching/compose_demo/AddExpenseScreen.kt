@@ -456,7 +456,7 @@ fun AddExpenseScreen(
                         onValueChange = { note = it },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { 
-                            Text("Describe transaction (e.g. 'Lunch 30k')", color = TextHint, fontSize = 14.sp) 
+                            Text("Describe transaction (e.g. 'Lunch')", color = TextHint, fontSize = 14.sp) 
                         },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
