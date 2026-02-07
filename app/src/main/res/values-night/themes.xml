@@ -35,6 +35,13 @@
         <item name="bottomNavigationStyle">@style/KachingBottomNavStyle.Dark</item>
     </style>
 
+    <!-- Launch Splash Theme (Android 12+ system splash + AndroidX backport) -->
+    <style name="Theme.Kaching.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/finance_mint</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Kaching</item>
+    </style>
+
     <!-- Dark Card Style -->
     <style name="KachingCardStyle.Dark" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/surface_dark</item>

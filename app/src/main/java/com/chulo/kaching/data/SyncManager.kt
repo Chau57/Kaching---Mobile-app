@@ -70,10 +70,9 @@ data class SyncRemotePendingTransaction(
     val source: String,
     @SerialName("raw_body") val rawBody: String? = null,
     @SerialName("is_expense") val isExpense: Boolean,
-    @SerialName("detected_at") val detectedAt: Long
+    @SerialName("detected_at") val detectedAt: Long,
+    @SerialName("updated_at") val updatedAt: Long
 )
-
-
 
 /**
  * Manages synchronization between local Room DB and Supabase.

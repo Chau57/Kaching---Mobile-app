@@ -15,8 +15,8 @@ object ParsingEngine {
     private val VCB_PATTERN = """SD TK .* ([-+]?) ?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
     private val VCB_PATTERN_2 = """(?:GD|Giao dich):? ?([-+])?([\d,.]+) ?VND""".toRegex(RegexOption.IGNORE_CASE)
     
-    // Momo notification pattern
-    private val MOMO_PATTERN = """(?:Bạn đã )?(?:thanh toán|chuyển|nhận) ([\d,.]+) ?đ""".toRegex(RegexOption.IGNORE_CASE)
+    // Momo notification patterns
+    private val MOMO_PATTERN = """(?:Bạn đã )?(thanh toán|chuyển|nhận) ([\d,.]+) ?đ""".toRegex(RegexOption.IGNORE_CASE)
     private val MOMO_MERCHANT_PATTERN = """cho (.+?)(?:\.|$)""".toRegex()
     
     // Techcombank patterns
@@ -133,7 +133,8 @@ object ParsingEngine {
         val amount = extractAmount(combined)
         if (amount == null || amount == 0L) return null
         
-        val isExpense = detectIfExpense(combined)
+        // Try to get explicit expense status from bank-specific patterns
+        val isExpense = detectIfExpense(combined, packageName)
         val category = detectCategory(combined)
         val bankName = BANKING_PACKAGES[packageName] ?: "Unknown"
         val content = extractContent(combined) ?: "$bankName Transaction"
@@ -283,20 +284,37 @@ object ParsingEngine {
     
     /**
      * Detect if the transaction is an expense or income.
+     * Prioritizes explicit signs (+/-) and specific multi-word keywords.
      */
-    private fun detectIfExpense(text: String): Boolean {
+    private fun detectIfExpense(text: String, packageName: String? = null): Boolean {
         val lowerText = text.lowercase()
         
-        // Income indicators
+        // 1. Check for explicit signs (+/-)
+        if (lowerText.contains("+")) return false
+        if (lowerText.contains("-")) return true
+
+        // 2. Specific multi-word Income indicators (High priority)
+        val strongIncomeKeywords = listOf(
+            "nhận tiền", "tiền vào", "nạp tiền", "hoàn tiền", "chuyển khoản đến",
+            "đã nhận", "received from", "credited to", "tiền về"
+        )
+        if (strongIncomeKeywords.any { lowerText.contains(it) }) return false
+
+        // 3. Package-specific logic
+        if (packageName == "com.vn.momo") {
+            if (lowerText.contains("bạn đã nhận")) return false
+            if (lowerText.contains("hoàn tiền")) return false
+        }
+
+        // 4. Single-word Income indicators
         val incomeKeywords = listOf(
-            "nhận", "received", "credited", "+", "cộng", 
-            "tiền về", "chuyển đến", "lương", "salary"
+            "nhận", "received", "credited", "cộng", "lương", "salary", "bonus", "thưởng"
         )
         
-        // Expense indicators
+        // 5. Expense indicators
         val expenseKeywords = listOf(
-            "thanh toán", "chuyển", "trừ", "payment", "-", "debited",
-            "rút", "withdraw", "mua", "purchase"
+            "thanh toán", "chuyển tiền", "đã chuyển", "trừ", "payment", "debited",
+            "rút tiền", "withdraw", "mua", "purchase", "shopping", "chi tiêu"
         )
         
         val hasIncome = incomeKeywords.any { lowerText.contains(it) }
@@ -304,8 +322,16 @@ object ParsingEngine {
         
         // If has explicit income indicator, it's not expense
         if (hasIncome && !hasExpense) return false
+        if (hasExpense && !hasIncome) return true
         
-        // Default to expense
+        // If both present, check position (usually start of text is more important)
+        if (hasIncome && hasExpense) {
+            val incomeIndex = incomeKeywords.map { lowerText.indexOf(it) }.filter { it != -1 }.minOrNull() ?: Int.MAX_VALUE
+            val expenseIndex = expenseKeywords.map { lowerText.indexOf(it) }.filter { it != -1 }.minOrNull() ?: Int.MAX_VALUE
+            return expenseIndex < incomeIndex
+        }
+
+        // Default to expense for banking notifications as they are mostly spending
         return true
     }
     

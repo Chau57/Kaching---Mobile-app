@@ -1,9 +1,7 @@
 package com.chulo.kaching.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,20 +18,13 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,19 +49,9 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.sqrt
 import java.util.*
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.text.DecimalFormat
-import java.util.Locale
-import androidx.core.graphics.toColorInt
-import com.chulo.kaching.compose_demo.getCategoryById
-
-enum class ReportPeriod(val label: String) {
-    DAY("Day"),
-    WEEK("Week"),
-    MONTH("Month"),
-    YEAR("Year"),
-    CUSTOM("Custom")
-}
+import java.util.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -87,6 +68,7 @@ fun AnalyticsScreen() {
     val categoryTotals by viewModel.categoryTotals.collectAsState()
     val allBudgets by budgetRepository.allBudgets.collectAsState(initial = emptyList())
 
+    // Date/Period state
     var selectedPeriod by remember { mutableStateOf(ReportPeriod.MONTH) }
     val calendar = remember { Calendar.getInstance() }
     var selectedDay by remember { mutableStateOf(calendar.get(Calendar.DAY_OF_MONTH)) }
@@ -94,14 +76,12 @@ fun AnalyticsScreen() {
     var selectedMonth by remember { mutableStateOf(calendar.get(Calendar.MONTH)) }
     var selectedYear by remember { mutableStateOf(calendar.get(Calendar.YEAR)) }
 
-    // Custom Week: 7 Days from Selected Date
     var weekStartMillis by remember {
         mutableStateOf(Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            // Default to Monday of current week if desired, or just today
             set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
         }.timeInMillis)
     }
@@ -128,7 +108,6 @@ fun AnalyticsScreen() {
                 s to cal.timeInMillis
             }
             ReportPeriod.WEEK -> {
-                // Arbitrary 7-Day Week from weekStartMillis
                 val s = weekStartMillis
                 val cal = Calendar.getInstance().apply { timeInMillis = s }
                 cal.add(Calendar.DAY_OF_YEAR, 6)
@@ -155,61 +134,38 @@ fun AnalyticsScreen() {
                 cal.set(selectedYear, Calendar.DECEMBER, 31, 23, 59, 59)
                 s to cal.timeInMillis
             }
-
             ReportPeriod.CUSTOM -> customStartMillis to customEndMillis
         }
         viewModel.setDateRange(start, end)
     }
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-
     var showUndefinedScreen by remember { mutableStateOf(false) }
-
     var showDetailCategoryScreen by remember { mutableStateOf<String?>(null) }
-    
-    // Tab state - Hoisted to survive navigation
     val pagerState = rememberPagerState(pageCount = { 2 })
-
-    // State for showing BudgetScreen directly from "Set now" button
-    var showBudgetScreenFor by remember { mutableStateOf<String?>(null) }
 
     // Compute current date range for DetailCategoryScreen
     val currentDateRange = remember(selectedPeriod, selectedDay, selectedMonth, selectedYear, weekStartMillis, customStartMillis, customEndMillis) {
         when (selectedPeriod) {
             ReportPeriod.DAY -> {
-                val cal = Calendar.getInstance()
-                cal.set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
-                cal.set(Calendar.MILLISECOND, 0)
+                val cal = Calendar.getInstance().apply { set(selectedYear, selectedMonth, selectedDay, 0, 0, 0); set(Calendar.MILLISECOND, 0) }
                 val s = cal.timeInMillis
-                cal.set(Calendar.HOUR_OF_DAY, 23)
-                cal.set(Calendar.MINUTE, 59)
-                cal.set(Calendar.SECOND, 59)
-                cal.set(Calendar.MILLISECOND, 999)
+                cal.set(Calendar.HOUR_OF_DAY, 23); cal.set(Calendar.MINUTE, 59); cal.set(Calendar.SECOND, 59); cal.set(Calendar.MILLISECOND, 999)
                 s to cal.timeInMillis
             }
             ReportPeriod.WEEK -> {
                 val s = weekStartMillis
-                val cal = Calendar.getInstance().apply { timeInMillis = s }
-                cal.add(Calendar.DAY_OF_YEAR, 6)
-                cal.set(Calendar.HOUR_OF_DAY, 23)
-                cal.set(Calendar.MINUTE, 59)
-                cal.set(Calendar.SECOND, 59)
-                cal.set(Calendar.MILLISECOND, 999)
+                val cal = Calendar.getInstance().apply { timeInMillis = s; add(Calendar.DAY_OF_YEAR, 6); set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999) }
                 s to cal.timeInMillis
             }
             ReportPeriod.MONTH -> {
-                val cal = Calendar.getInstance()
-                cal.set(selectedYear, selectedMonth, 1, 0, 0, 0)
-                cal.set(Calendar.MILLISECOND, 0)
+                val cal = Calendar.getInstance().apply { set(selectedYear, selectedMonth, 1, 0, 0, 0); set(Calendar.MILLISECOND, 0) }
                 val s = cal.timeInMillis
-                cal.add(Calendar.MONTH, 1)
-                cal.add(Calendar.MILLISECOND, -1)
+                cal.add(Calendar.MONTH, 1); cal.add(Calendar.MILLISECOND, -1)
                 s to cal.timeInMillis
             }
             ReportPeriod.YEAR -> {
-                val cal = Calendar.getInstance()
-                cal.set(selectedYear, Calendar.JANUARY, 1, 0, 0, 0)
-                cal.set(Calendar.MILLISECOND, 0)
+                val cal = Calendar.getInstance().apply { set(selectedYear, Calendar.JANUARY, 1, 0, 0, 0); set(Calendar.MILLISECOND, 0) }
                 val s = cal.timeInMillis
                 cal.set(selectedYear, Calendar.DECEMBER, 31, 23, 59, 59)
                 s to cal.timeInMillis
@@ -366,50 +322,33 @@ fun AnalyticsScreen() {
         return
     }
 
-    // Merge General into Undefined Logic
+    // Process category totals (merge general/undefined)
     val processedCategoryTotals = remember(categoryTotals) {
         val undefinedList = categoryTotals.filter { it.category == "undefined" || it.category == "general" }
         val rest = categoryTotals.filter { it.category != "undefined" && it.category != "general" }
-
         val mergedUndefined = if (undefinedList.isNotEmpty()) {
-            val total = undefinedList.sumOf { it.total }
-            val count = undefinedList.sumOf { it.count }
-            CategoryTotal("undefined", total, count)
+            CategoryTotal("undefined", undefinedList.sumOf { it.total }, undefinedList.sumOf { it.count })
         } else null
-
         val result = rest.toMutableList()
-        if (mergedUndefined != null) {
-             result.add(mergedUndefined)
-        }
+        if (mergedUndefined != null) result.add(mergedUndefined)
         result.sortedByDescending { it.total }
     }
 
-    // Recalculate spending based on processed list to ensure consistency
     val displayedSpending = processedCategoryTotals.sumOf { it.total }
+    val monthsShort = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-    // Dynamic date text based on period
     val currentDateText = when (selectedPeriod) {
         ReportPeriod.DAY -> {
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.YEAR, selectedYear)
-                set(Calendar.MONTH, selectedMonth)
-                set(Calendar.DAY_OF_MONTH, selectedDay)
-            }
+            val cal = Calendar.getInstance().apply { set(selectedYear, selectedMonth, selectedDay) }
             SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(cal.time)
         }
         ReportPeriod.WEEK -> {
-            // Display range: Start - End
             val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
             val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
-            val startText = sdf.format(cal.time)
-            cal.add(Calendar.DAY_OF_YEAR, 6)
-            val endText = sdf.format(cal.time)
-            "$startText - $endText"
+            val start = sdf.format(cal.time); cal.add(Calendar.DAY_OF_YEAR, 6)
+            "$start - ${sdf.format(cal.time)}"
         }
-        ReportPeriod.MONTH -> "${months[selectedMonth]} $selectedYear"
+        ReportPeriod.MONTH -> "${monthsShort[selectedMonth]} $selectedYear"
         ReportPeriod.YEAR -> "$selectedYear"
         ReportPeriod.CUSTOM -> {
             val sdf = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
@@ -417,30 +356,19 @@ fun AnalyticsScreen() {
         }
     }
 
-    // Chart colors removed - using category-specific colors instead
-
-    // Tab state
     val scope = rememberCoroutineScope()
     val tabs = listOf("Report", "Budgets")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BackgroundPrimary)
-    ) {
-        // ============== HEADER ==============
+    Column(modifier = Modifier.fillMaxSize().background(BackgroundPrimary)) {
         Text(
             text = "Analytics",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 20.dp, bottom = 16.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp)
         )
 
-        // ============== TAB ROW ==============
         TabRow(
             selectedTabIndex = pagerState.currentPage,
             containerColor = BackgroundPrimary,
@@ -456,23 +384,14 @@ fun AnalyticsScreen() {
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                    text = {
-                        Text(
-                            text = title,
-                            fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
+                    text = { Text(text = title, fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Normal) },
                     selectedContentColor = Primary,
                     unselectedContentColor = TextSecondary
                 )
             }
         }
 
-        // ============== PAGER CONTENT ==============
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
                 // ============== CHARTS TAB ==============
                 0 -> LazyColumn(
@@ -689,6 +608,10 @@ fun AnalyticsScreen() {
                             if (index < validBudgets.size - 1) {
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
+                            ReportPeriod.WEEK -> { weekStartMillis -= 7 * 24 * 3600 * 1000L }
+                            ReportPeriod.MONTH -> { if (selectedMonth == 0) { selectedMonth = 11; selectedYear-- } else selectedMonth-- }
+                            ReportPeriod.YEAR -> selectedYear--
+                            else -> {}
                         }
                     }
 
@@ -1397,295 +1320,16 @@ fun ReportPeriodSelector(
                         )
                         showPeriodDialog = false
                     },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Primary)
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Text("Apply", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPeriodDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = BackgroundCard,
-            shape = RoundedCornerShape(20.dp)
-        )
-    }
-}
-
-// ============== SMART INSIGHT BANNER ==============
-@Composable
-fun SmartInsightBanner(
-    insightText: String,
-    onDismiss: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(GradientSmartInsightStart, GradientSmartInsightEnd)
-                )
-            )
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top
-        ) {
-            // Sparkle Icon
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PrimaryLight.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("✨", fontSize = 16.sp)
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Text Content
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Smart Insight",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = insightText,
-                    fontSize = 12.sp,
-                    color = TextSecondary,
-                    lineHeight = 18.sp
-                )
-            }
-
-            // Close Button
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Dismiss",
-                tint = TextHint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { onDismiss() }
-            )
-        }
-    }
-}
-
-// ============== DONUT CHART CARD ==============
-@Composable
-fun DonutChartCard(
-    totalAmount: Long,
-    categoryTotals: List<CategoryTotal>,
-    selectedCategory: String?,
-    onCategorySelected: (String?) -> Unit
-) {
-    // Use all categories for the chart (percentage is calculated from total)
-    val totalDisplayed = categoryTotals.sumOf { it.total }
-
-    // Calculate angles - move currentAngle inside remember block
-    val chartDataList = remember(categoryTotals, totalDisplayed) {
-        var currentAngle = -90f
-        categoryTotals.map { item ->
-            val sweep = if (totalDisplayed > 0) (item.total.toFloat() / totalDisplayed) * 360f else 0f
-            val start = currentAngle
-            currentAngle += sweep
-
-            // Resolve Color
-            val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find {
-                it.name.equals(item.category, ignoreCase = true)
-            }
-            val colorInt = try {
-                 if (cat != null) cat.colorHex.toColorInt()
-                 else android.graphics.Color.GRAY
-            } catch (_: Exception) { android.graphics.Color.GRAY }
-
-            val catInfo = getCategoryById(item.category)
-
-            // Determine if label should be on left side
-            var midAngle = start + sweep / 2
-            while (midAngle < 0) midAngle += 360
-            while (midAngle >= 360) midAngle -= 360
-            val isLeft = midAngle > 90 && midAngle < 270
-
-            ChartSliceData(
-                category = item,
-                startAngle = start,
-                sweepAngle = sweep,
-                color = Color(colorInt),
-                icon = catInfo.iconResId,
-                emoji = catInfo.emoji,
-                percentage = if (totalDisplayed > 0) kotlin.math.round(item.total.toFloat() / totalDisplayed * 100).toInt() else 0,
-                isLeftSide = isLeft
-            )
-        }
-    }
-
-    // Fixed large donut chart size - the donut itself is 85dp radius with ~47dp stroke
-    val fixedDonutSize = 220.dp
-
-    // Calculate required height for labels - each label needs space for icon row + name text
-    val categoryCount = categoryTotals.size
-    val leftSideCount = chartDataList.count { it.isLeftSide }
-    val rightSideCount = categoryCount - leftSideCount
-    val maxItemsPerSide = maxOf(leftSideCount, rightSideCount)
-
-    // Each label item is approximately 56dp (icon row ~26dp + name text ~18dp + padding/spacing)
-    // Increased to ensure labels are not cut off
-    val labelItemHeight = 56.dp
-    val labelSpacing = 6.dp
-    val requiredLabelHeight = (maxItemsPerSide * labelItemHeight.value + (maxItemsPerSide - 1).coerceAtLeast(0) * labelSpacing.value).dp
-
-    // Chart height is the maximum of fixed donut size and required label space, with extra padding
-    val chartHeight = maxOf(fixedDonutSize, requiredLabelHeight + 80.dp)
-
-    // 2. Render Layout
-    val gradientBrush = Brush.horizontalGradient(
-        colors = listOf(GradientStart, GradientEnd)
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Gradient Header for Total Spending
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            shape = RoundedCornerShape(24.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(gradientBrush)
-                    .padding(vertical = 20.dp, horizontal = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Total Spending",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextCard.copy(alpha = 0.8f),
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = formatCurrency(totalAmount),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = TextCard
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 0.dp)
-                .height(chartHeight)
-        ) {
-            DonutChartCustomLayout(
-                slices = chartDataList,
-                selectedCategory = selectedCategory,
-                onCategorySelected = onCategorySelected
-            )
-        }
-    }
-}
-
-data class ChartSliceData(
-    val category: CategoryTotal,
-    val startAngle: Float,
-    val sweepAngle: Float,
-    val color: Color,
-    val icon: Int?,
-    val emoji: String,
-    val percentage: Int,
-    val isLeftSide: Boolean = false
-)
-
-@Composable
-fun DonutChartCustomLayout(
-    slices: List<ChartSliceData>,
-    selectedCategory: String?,
-    onCategorySelected: (String?) -> Unit,
-    fixedDonutRadiusDp: Float = 80f
-) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val fixedRadiusPx = with(density) { fixedDonutRadiusDp.dp.toPx() }
-    Layout(
-        content = {
-            slices.forEach { slice ->
-                ChartLabelItem(
-                    slice = slice,
-                    onClick = { onCategorySelected(if (slice.category.category == selectedCategory) null else slice.category.category) }
-                )
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .pointerInput(slices, selectedCategory, fixedRadiusPx) {
-                detectTapGestures { tapOffset: Offset ->
-                    val width = this.size.width.toFloat()
-                    val height = this.size.height.toFloat()
-                    val center = Offset(width / 2f, height / 2f)
-                    // Use fixed radius for the donut
-                    val radiusPx = fixedRadiusPx
-                    val donutThickness = radiusPx * 0.55f
-
-                    // Calculate distance from center
-                    val dx = tapOffset.x - center.x
-                    val dy = tapOffset.y - center.y
-                    val distance = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-
-                    // Check if tap is within donut ring
-                    val innerRadius = radiusPx - donutThickness / 2f
-                    val outerRadius = radiusPx + donutThickness / 2f + with(density) { 6.dp.toPx() } // Include highlight area
-
-                    if (distance >= innerRadius && distance <= outerRadius) {
-                        // Calculate angle of tap (in degrees, 0 = right, going clockwise)
-                        var angle = atan2(dy, dx) * (180f / PI.toFloat())
-                        // Normalize to 0-360
-                        if (angle < 0) angle += 360f
-
-                        // Find which slice was tapped
-                        for (slice in slices) {
-                            var startAngle = slice.startAngle
-                            var endAngle = startAngle + slice.sweepAngle
-
-                            // Normalize angles to 0-360
-                            while (startAngle < 0) startAngle += 360f
-                            while (endAngle < 0) endAngle += 360f
-
-                            // Check if angle is within this slice
-                            val isInSlice = if (startAngle <= endAngle) {
-                                angle >= startAngle && angle <= endAngle
-                            } else {
-                                // Slice wraps around 360
-                                angle >= startAngle || angle <= endAngle
+                    onNext = {
+                        when (selectedPeriod) {
+                            ReportPeriod.DAY -> {
+                                val cal = Calendar.getInstance().apply { set(selectedYear, selectedMonth, selectedDay); add(Calendar.DAY_OF_MONTH, 1) }
+                                selectedDay = cal.get(Calendar.DAY_OF_MONTH); selectedMonth = cal.get(Calendar.MONTH); selectedYear = cal.get(Calendar.YEAR)
                             }
-
-                            if (isInSlice) {
-                                val newSelection = if (slice.category.category == selectedCategory) null else slice.category.category
-                                onCategorySelected(newSelection)
-                                break
-                            }
+                            ReportPeriod.WEEK -> { weekStartMillis += 7 * 24 * 3600 * 1000L }
+                            ReportPeriod.MONTH -> { if (selectedMonth == 11) { selectedMonth = 0; selectedYear++ } else selectedMonth++ }
+                            ReportPeriod.YEAR -> selectedYear++
+                            else -> {}
                         }
                     }
                 }

@@ -55,6 +55,10 @@ class KachingApplication : Application() {
                     syncManager.syncBudgets()
                     syncManager.syncPendingTransactions()
                     syncManager.syncGlobalLabels()
+
+                    // Pending transactions: push local unsynced + pull remote
+                    pendingRepository.syncUnsyncedToSupabase()
+                    pendingRepository.pullFromSupabase()
                 }
             } catch (_: Exception) { }
             delay(5 * 60 * 1000L)
