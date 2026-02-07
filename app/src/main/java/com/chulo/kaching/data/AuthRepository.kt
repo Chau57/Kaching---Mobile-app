@@ -908,12 +908,16 @@ class AuthRepository {
         // Sign out from Supabase
         auth.signOut()
 
-        // Clear ALL local Room data for current user session
+        // Clear local Room data EXCEPT pending_transactions.
+        // Pending transactions are scoped by userId and synced to Supabase,
+        // so they will be pulled back on next login. Deleting them here
+        // causes data loss if the push didn't complete before signOut.
         val db = KachingApplication.instance.database
         db.userProfileDao().clearAll()
         db.transactionDao().deleteAll()
         db.budgetDao().deleteAll()
-        db.pendingTransactionDao().deleteAll()
+        // NOTE: pendingTransactionDao().deleteAll() intentionally removed.
+        // Pending data is user-scoped and will be cleaned up / re-synced on next login.
     }
 
     fun isAuthenticated(): Boolean {

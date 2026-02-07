@@ -5,7 +5,11 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.chulo.kaching.KachingApplication
@@ -27,6 +31,13 @@ class MainActivity : AppCompatActivity() {
         (application as KachingApplication).authRepository
     }
 
+    private val pendingRepository by lazy {
+        (application as KachingApplication).pendingRepository
+    }
+
+    private val isAuthenticatedState = mutableStateOf<Boolean?>(null)
+    private val isDataReadyState = mutableStateOf(false)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.onAttach(newBase))
     }
@@ -45,15 +56,20 @@ class MainActivity : AppCompatActivity() {
     private fun checkPendingTransactions() {
         lifecycleScope.launch {
             val app = application as KachingApplication
-            
-            // Only show if not already shown this session
-            if (app.isPendingPopupShownThisSession) return@launch
-            
-            val count = app.pendingRepository.getPendingCount()
-            
-            if (count > 0) {
-                app.isPendingPopupShownThisSession = true
-                showPendingTransactionsDialog(count)
+
+            val userId = app.authRepository.effectiveUserId ?: return@launch
+
+            // Only show when there is at least one pending AND it is newer than what user has seen.
+            val latestDetectedAt = app.pendingRepository.getLatestDetectedAt()
+            if (latestDetectedAt <= 0L) return@launch
+
+            val prefs = getSharedPreferences("kaching_pending", MODE_PRIVATE)
+            val lastSeenKey = "pending_last_seen_detected_at_$userId"
+            val lastSeen = prefs.getLong(lastSeenKey, 0L)
+
+            if (latestDetectedAt > lastSeen) {
+                prefs.edit().putLong(lastSeenKey, latestDetectedAt).apply()
+                showPendingTransactionsDialog(0)
             }
         }
     }
@@ -76,121 +92,123 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition { !isDataReadyState.value }
         super.onCreate(savedInstanceState)
-        
+
+        lifecycleScope.launch {
+            authRepository.sessionStatus.collectLatest { status ->
+                val isAuth = when (status) {
+                    is SessionStatus.Authenticated -> true
+                    is SessionStatus.NotAuthenticated -> false
+                    else -> null
+                }
+                isAuthenticatedState.value = isAuth
+
+                if (isAuth == true) {
+                    // Allow pending popup to show again after re-login
+                    (application as KachingApplication).isPendingPopupShownThisSession = false
+                    isDataReadyState.value = false
+
+                    try {
+                        // Use SyncManager for robust sync (fixes missing data/ID issues)
+                        syncManager.syncTransactions(this@MainActivity)
+                        // Sync budgets from Supabase (fix: budget data was not displayed after login)
+                        syncManager.syncBudgets()
+
+                        // Sync pending transactions (push local unsynced + pull remote)
+                        pendingRepository.syncUnsyncedToSupabase()
+                        pendingRepository.pullFromSupabase()
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+
+                    // Sync user profile to preferences with all fields
+                    // Retry a few times if profile is not immediately available
+                    var profile = authRepository.getCurrentProfile()
+                    val userId = authRepository.effectiveUserId
+
+                    var retries = 0
+                    while (profile == null && userId != null && retries < 3) {
+                        kotlinx.coroutines.delay(500)
+                        profile = authRepository.getCurrentProfile()
+                        retries++
+                    }
+
+                    if (profile != null && userId != null) {
+                        com.chulo.kaching.util.UserPreferences.saveProfile(
+                            context = this@MainActivity,
+                            userId = userId,
+                            displayName = profile.nickname,
+                            username = profile.username,
+                            email = profile.email ?: "",
+                            avatarUrl = profile.avatarUrl,
+                            googleEmail = profile.googleEmail
+                        )
+                    }
+                    com.chulo.kaching.util.UserPreferences.init(this@MainActivity)
+
+                    // Data is ready, dismiss system splash
+                    isDataReadyState.value = true
+
+                    // After pending has been pulled, check and show popup if needed
+                    checkPendingTransactions()
+                } else if (isAuth == false) {
+                    // Not authenticated: dismiss system splash immediately
+                    isDataReadyState.value = true
+                } else {
+                    // Unknown auth state: keep system splash
+                    isDataReadyState.value = false
+                }
+            }
+        }
+
         setContent {
             KachingComposeTheme {
-                // Track authentication state
-                var isAuthenticated by remember { mutableStateOf<Boolean?>(null) }
-                // Track data loading state (Splash)
-                var isDataReady by remember { mutableStateOf(false) }
-                
-                // Observe session status
-                LaunchedEffect(Unit) {
-                    authRepository.sessionStatus.collectLatest { status ->
-                        val isAuth = when (status) {
-                            is SessionStatus.Authenticated -> true
-                            is SessionStatus.NotAuthenticated -> false
-                            else -> null 
-                        }
-                        isAuthenticated = isAuth
-                        
-                        // If authenticated, sync transactions and user profile
-                        if (isAuth == true) {
-                            lifecycleScope.launch {
-                                // Show Splash/Loading
-                                isDataReady = false
-                                
-                                try {
-                                    // Use SyncManager for robust sync (fixes missing data/ID issues)
-                                    syncManager.syncTransactions(this@MainActivity)
-                                    // Sync budgets from Supabase (fix: budget data was not displayed after login)
-                                    syncManager.syncBudgets()
-                                    // Also sync labels if needed
-                                    // syncManager.syncGlobalLabels()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                }
+                val isAuthenticated by isAuthenticatedState
+                val isDataReady by isDataReadyState
 
-                                // Sync user profile to preferences with all fields
-                                // Retry a few times if profile is not immediately available
-                                var profile = authRepository.getCurrentProfile()
-                                val userId = authRepository.effectiveUserId
-
-                                // Retry up to 3 times with delay if profile not found
-                                var retries = 0
-                                while (profile == null && userId != null && retries < 3) {
-                                    kotlinx.coroutines.delay(500)
-                                    profile = authRepository.getCurrentProfile()
-                                    retries++
-                                }
-
-                                if (profile != null && userId != null) {
-                                    com.chulo.kaching.util.UserPreferences.saveProfile(
-                                        context = this@MainActivity,
-                                        userId = userId,
-                                        displayName = profile.nickname,
-                                        username = profile.username,
-                                        email = profile.email ?: "",
-                                        avatarUrl = profile.avatarUrl,
-                                        googleEmail = profile.googleEmail
-                                    )
-                                }
-                                // Initialize preferences after profile sync
-                                com.chulo.kaching.util.UserPreferences.init(this@MainActivity)
-                                
-                                // Data is ready, dismiss splash
-                                isDataReady = true
-                            }
-                        } else {
-                            // If not authenticated, no data needed
-                             isDataReady = true
-                        }
-                    }
-                }
-                
                 when (isAuthenticated) {
                     null -> {
-                        // Checking auth state...
-                         com.chulo.kaching.ui.screens.SplashScreen()
+                        // System splash is kept on-screen; render a minimal placeholder.
+                        Box(modifier = Modifier.fillMaxSize())
                     }
+
                     false -> {
-                        // Not authenticated - show login/register screens
                         AuthNavigation(
                             onAuthSuccess = {
-                                // Do nothing here. 
-                                // We rely on authRepository.sessionStatus collecting above to update isAuthenticated to true.
-                                // This ensures a Single Source of Truth and avoids race conditions/double-updates.
+                                // No-op: sessionStatus collector is the single source of truth.
                             }
                         )
                     }
+
                     true -> {
                         if (!isDataReady) {
-                             com.chulo.kaching.ui.screens.SplashScreen()
+                            // System splash is kept on-screen until data is ready.
+                            Box(modifier = Modifier.fillMaxSize())
                         } else {
-                            // Authenticated & Ready - show main app
                             MainScreen(
                                 onLogout = {
                                     lifecycleScope.launch {
-                                        // Show loading/splash while we safely logout
-                                        isDataReady = false
-                                        
-                                        // Try to push any pending changes before wiping data
+                                        val app = application as KachingApplication
+                                        // Best-effort sync before logout
                                         try {
-                                             syncManager.syncTransactions(this@MainActivity)
+                                            syncManager.syncTransactions(this@MainActivity)
+                                            pendingRepository.syncUnsyncedToSupabase()
                                         } catch (e: Exception) {
-                                             e.printStackTrace()
-                                             // Continue logout even if sync fails (failed safe effort)
+                                            e.printStackTrace()
                                         }
-                                        
+
                                         authRepository.signOut()
-                                        // CLEAR ALL USER PREFERENCES
                                         com.chulo.kaching.util.UserPreferences.clear(this@MainActivity)
-                                        // Clear sync preferences for fresh sync on next login
                                         getSharedPreferences("kaching_sync", MODE_PRIVATE).edit().clear().apply()
-                                        // Explicitly set state to false to force immediate UI update
-                                        isAuthenticated = false
-                                        isDataReady = false
+
+                                        // Allow pending popup to show again next login
+                                        app.isPendingPopupShownThisSession = false
+
+                                        // State will also be updated by sessionStatus, but set it eagerly.
+                                        isAuthenticatedState.value = false
+                                        isDataReadyState.value = true
                                     }
                                 }
                             )

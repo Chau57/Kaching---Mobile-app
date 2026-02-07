@@ -15,6 +15,7 @@ import com.chulo.kaching.ui.TransactionApprovalActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -34,16 +35,43 @@ class KachingNotificationService : NotificationListenerService() {
     private lateinit var pendingRepository: PendingTransactionRepository
     private lateinit var categoryClassifier: CategoryClassifierManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var isConnected = false
 
     override fun onCreate() {
         super.onCreate()
-        val app = application as KachingApplication
-        pendingRepository = app.pendingRepository
-        categoryClassifier = app.categoryClassifier
-        Log.d(TAG, "NotificationListenerService created")
+        try {
+            val app = application as KachingApplication
+            pendingRepository = app.pendingRepository
+            categoryClassifier = app.categoryClassifier
+            Log.d(TAG, "NotificationListenerService created")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error initializing service", e)
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+        Log.d(TAG, "NotificationListenerService connected")
+    }
+
+    override fun onListenerDisconnected() {
+        isConnected = false
+        Log.d(TAG, "NotificationListenerService disconnected")
+        // Request rebind
+        requestRebind(android.content.ComponentName(this, KachingNotificationService::class.java))
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        isConnected = false
+        serviceScope.cancel()
+        Log.d(TAG, "NotificationListenerService destroyed")
     }
     
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (!isConnected) return
+        
         val packageName = sbn.packageName ?: return
         
         // Only process banking app notifications
