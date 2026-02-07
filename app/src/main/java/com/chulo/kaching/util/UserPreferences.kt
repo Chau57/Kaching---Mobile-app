@@ -28,6 +28,7 @@ object UserPreferences {
     private const val KEY_IS_GOOGLE_LINKED = "is_google_linked"
     private const val KEY_VIEWED_TRANSACTION_IDS = "viewed_transaction_ids"
     private const val KEY_DISMISSED_BUDGET_ALERTS = "dismissed_budget_alerts" 
+    private const val KEY_PENDING_GOOGLE_LINK_USER_ID = "pending_google_link_user_id" 
 
     // Default value when no user is logged in
     private const val DEFAULT_DISPLAY_NAME = "Guest"
@@ -163,19 +164,34 @@ object UserPreferences {
     /**
      * Save all user profile data at once (called after successful login)
      */
-    fun saveProfile(context: Context, userId: String, displayName: String, username: String, email: String, avatarUrl: String? = null) {
+    fun saveProfile(
+        context: Context,
+        userId: String,
+        displayName: String,
+        username: String,
+        email: String,
+        avatarUrl: String? = null,
+        googleEmail: String? = null
+    ) {
+        val isLinked = googleEmail != null
         getPrefs(context).edit()
             .putString(KEY_USER_ID, userId)
             .putString(KEY_DISPLAY_NAME, displayName)
             .putString(KEY_USERNAME, username)
             .putString(KEY_EMAIL, email)
             .putString(KEY_AVATAR_URL, avatarUrl)
+            .putBoolean(KEY_IS_GOOGLE_LINKED, isLinked)
+            .putString(KEY_GOOGLE_EMAIL, googleEmail)
+            .putString(KEY_GOOGLE_PHOTO_URL, if (isLinked) avatarUrl else null)
             .apply()
         _userId.value = userId
         _displayName.value = displayName
         _username.value = username
         _email.value = email
         _avatarUrl.value = avatarUrl
+        _isGoogleLinked.value = isLinked
+        _googleEmail.value = googleEmail
+        _googlePhotoUrl.value = if (isLinked) avatarUrl else null
     }
 
     /**
@@ -350,6 +366,39 @@ object UserPreferences {
      */
     fun isGoogleAccountLinked(context: Context): Boolean {
         return getPrefs(context).getBoolean(KEY_IS_GOOGLE_LINKED, false)
+    }
+
+    // ==================== PENDING GOOGLE LINK ====================
+    // Used for the "Link Google" flow: save current userId before sign-out,
+    // then after Google OAuth, link the Google email to this user.
+
+    /**
+     * Save the current user ID before signing out for Google link flow.
+     * After Google OAuth completes, we'll link the Google email to this user.
+     */
+    fun setPendingGoogleLink(context: Context, userId: String) {
+        getPrefs(context).edit()
+            .putString(KEY_PENDING_GOOGLE_LINK_USER_ID, userId)
+            .apply()
+        android.util.Log.d("UserPreferences", "Set pending Google link for userId: $userId")
+    }
+
+    /**
+     * Get the pending user ID that wants to link Google.
+     * Returns null if no pending link request.
+     */
+    fun getPendingGoogleLink(context: Context): String? {
+        return getPrefs(context).getString(KEY_PENDING_GOOGLE_LINK_USER_ID, null)
+    }
+
+    /**
+     * Clear the pending Google link state (after processing or on cancel).
+     */
+    fun clearPendingGoogleLink(context: Context) {
+        getPrefs(context).edit()
+            .remove(KEY_PENDING_GOOGLE_LINK_USER_ID)
+            .apply()
+        android.util.Log.d("UserPreferences", "Cleared pending Google link")
     }
 }
 

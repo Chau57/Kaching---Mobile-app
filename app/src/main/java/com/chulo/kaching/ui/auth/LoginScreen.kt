@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chulo.kaching.R
 import com.chulo.kaching.compose_demo.*
+import com.chulo.kaching.util.UserPreferences
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
@@ -71,6 +73,8 @@ fun LoginScreen(
     
     var passwordVisible by remember { mutableStateOf(false) }
     
+    // Note: Gmail Already Linked dialog removed - auto-login is now handled by AuthViewModel/AuthRepository
+
     // Google Sign-In Launcher
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -79,12 +83,37 @@ fun LoginScreen(
             val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
             try {
                 val account = task.getResult(ApiException::class.java)
-                account.idToken?.let { idToken ->
-                    viewModel.signInWithGoogle(idToken)
-                } ?: run {
+                val idToken = account.idToken
+                
+                if (idToken == null) {
                     Toast.makeText(context, "Could not get ID token from Google", Toast.LENGTH_SHORT).show()
+                    return@rememberLauncherForActivityResult
+                }
+                
+                // Check for pending Google link (from Settings flow)
+                val pendingUserId = UserPreferences.getPendingGoogleLink(context)
+                
+                if (pendingUserId != null) {
+                    // Handle pending link flow
+                    android.util.Log.d("LoginScreen", "Found pending Google link for user: $pendingUserId")
+                    viewModel.completePendingGoogleLink(
+                        idToken = idToken,
+                        googleEmail = account.email ?: "",
+                        pendingUserId = pendingUserId,
+                        avatarUrl = account.photoUrl?.toString()
+                    )
+                    UserPreferences.clearPendingGoogleLink(context)
+                } else {
+                    // Normal Google sign-in flow
+                    viewModel.signInWithGoogle(
+                        idToken = idToken,
+                        googleEmail = account.email,
+                        avatarUrl = account.photoUrl?.toString(),
+                        displayName = account.displayName
+                    )
                 }
             } catch (e: ApiException) {
+                UserPreferences.clearPendingGoogleLink(context)
                 val errorMessage = when (e.statusCode) {
                     12500 -> "Google Sign-In failed: Update Google Play Services"
                     12501 -> "Sign-in cancelled"
@@ -92,6 +121,8 @@ fun LoginScreen(
                 }
                 Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
             }
+        } else {
+            UserPreferences.clearPendingGoogleLink(context)
         }
     }
     
@@ -144,8 +175,15 @@ fun LoginScreen(
                 }
             }
             is AuthState.Error -> {
-                Toast.makeText(context, (authState as AuthState.Error).message, Toast.LENGTH_LONG).show()
-                viewModel.resetState()
+                val msg = (authState as AuthState.Error).message
+
+                // Show toast for errors other than "Incorrect username or password"
+                // (which is displayed inline in the form)
+                if (msg != "Incorrect username or password") {
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    viewModel.resetState()
+                }
+                // Don't reset state for login error so box stays visible
             }
             is AuthState.Idle -> {
                 // Reset the processed flag when state goes back to idle
@@ -225,6 +263,25 @@ fun LoginScreen(
                         .fillMaxWidth()
                         .padding(24.dp)
                 ) {
+                    // Error Box
+                    if (authState is AuthState.Error && (authState as AuthState.Error).message == "Incorrect username or password") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                                .background(Color(0xFFFFEBEE), shape = RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(0xFFEF5350), shape = RoundedCornerShape(8.dp))
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Incorrect username or password",
+                                color = Color(0xFFC62828),
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+
                     // Username Field
                     OutlinedTextField(
                         value = username,

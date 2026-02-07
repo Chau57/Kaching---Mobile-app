@@ -44,7 +44,7 @@ class BudgetRepository(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
         return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.currentUserId
+            val userId = authRepository.effectiveUserId
             if (userId != null) {
                 provider(userId)
             } else {
@@ -78,7 +78,7 @@ class BudgetRepository(
     // ==================== SYNC OPERATIONS ====================
 
     suspend fun getBudgetByCategorySync(category: String, monthYear: String = Budget.getCurrentMonthYear()): Budget? {
-        val userId = authRepository.currentUserId ?: return null
+        val userId = authRepository.effectiveUserId ?: return null
         return budgetDao.getBudgetByCategorySync(category, userId, monthYear)
     }
 
@@ -89,8 +89,8 @@ class BudgetRepository(
      * Syncs to Supabase automatically.
      */
     suspend fun saveBudget(category: String, amount: Long, monthYear: String = Budget.getCurrentMonthYear()): Boolean {
-        val userId = authRepository.currentUserId ?: run {
-            Log.e(TAG, "saveBudget failed: No current user ID")
+        val userId = authRepository.effectiveUserId ?: run {
+            Log.e(TAG, "saveBudget failed: No effective user ID")
             return false
         }
 
@@ -136,7 +136,7 @@ class BudgetRepository(
      * Delete a budget for a category in a specific month.
      */
     suspend fun deleteBudget(category: String, monthYear: String = Budget.getCurrentMonthYear()) {
-        val userId = authRepository.currentUserId ?: return
+        val userId = authRepository.effectiveUserId ?: return
 
         withContext(Dispatchers.IO) {
             try {
@@ -191,7 +191,7 @@ class BudgetRepository(
      * Called by SyncManager periodically.
      */
     suspend fun syncUnsyncedBudgets() = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
 
         val unsyncedBudgets = budgetDao.getUnsyncedBudgets(userId)
         Log.d(TAG, "Found ${unsyncedBudgets.size} unsynced budgets")
@@ -205,7 +205,7 @@ class BudgetRepository(
      * Pull budgets from Supabase and merge with local data.
      */
     suspend fun pullBudgetsFromCloud() = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
 
         try {
             val remoteBudgets = supabase.from("budgets")

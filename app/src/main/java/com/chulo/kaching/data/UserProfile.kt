@@ -11,5 +11,6 @@ data class UserProfile(
     val username: String,       // Unique login identifier
     val nickname: String,       // Display name (changeable)
     val email: String? = null,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val googleEmail: String? = null  // Linked Gmail address (null if not linked)
 )

@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
                                 // Sync user profile to preferences with all fields
                                 // Retry a few times if profile is not immediately available
                                 var profile = authRepository.getCurrentProfile()
-                                val userId = authRepository.currentUserId
+                                val userId = authRepository.effectiveUserId
 
                                 // Retry up to 3 times with delay if profile not found
                                 var retries = 0
@@ -130,7 +130,8 @@ class MainActivity : AppCompatActivity() {
                                         displayName = profile.nickname,
                                         username = profile.username,
                                         email = profile.email ?: "",
-                                        avatarUrl = profile.avatarUrl
+                                        avatarUrl = profile.avatarUrl,
+                                        googleEmail = profile.googleEmail
                                     )
                                 }
                                 // Initialize preferences after profile sync

@@ -22,7 +22,7 @@ class PendingTransactionRepository(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
         return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.currentUserId
+            val userId = authRepository.effectiveUserId
             if (userId != null) {
                 provider(userId)
             } else {
@@ -35,7 +35,7 @@ class PendingTransactionRepository(
      * Get all pending transactions for current user.
      */
     suspend fun getAllPending(): List<PendingTransaction> = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext emptyList()
+        val userId = authRepository.effectiveUserId ?: return@withContext emptyList()
         pendingDao.getAllForUser(userId)
     }
 
@@ -43,7 +43,7 @@ class PendingTransactionRepository(
      * Get count of pending transactions for current user.
      */
     suspend fun getPendingCount(): Int = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext 0
+        val userId = authRepository.effectiveUserId ?: return@withContext 0
         pendingDao.getCountForUser(userId)
     }
 
@@ -60,7 +60,7 @@ class PendingTransactionRepository(
      * Uses TransactionRepository to ensure proper sync to Supabase.
      */
     suspend fun approveTransaction(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
         if (pendingTransaction.userId == userId) {
             val transaction = pendingTransaction.toTransaction()
             // Use TransactionRepository to insert - this will sync to Supabase
@@ -73,7 +73,7 @@ class PendingTransactionRepository(
      * Reject a pending transaction: remove from pending.
      */
     suspend fun rejectTransaction(pendingTransaction: PendingTransaction) = withContext(Dispatchers.IO) {
-        val userId = authRepository.currentUserId ?: return@withContext
+        val userId = authRepository.effectiveUserId ?: return@withContext
         if (pendingTransaction.userId == userId) {
             pendingDao.delete(pendingTransaction)
         }
