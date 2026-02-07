@@ -28,7 +28,12 @@ data class PendingTransaction(
     val userId: String? = null,
 
     // Additional metadata for pending state
-    val detectedAt: Long = System.currentTimeMillis()
+    val detectedAt: Long = System.currentTimeMillis(),
+    
+    // Sync-related fields for Supabase
+    val remoteId: Long? = null,
+    val isSynced: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     /**
      * Convert to a real Transaction object.

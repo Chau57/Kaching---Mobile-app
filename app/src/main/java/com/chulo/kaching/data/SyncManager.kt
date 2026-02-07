@@ -57,7 +57,22 @@ data class SyncGlobalTrainingLabel(
     @SerialName("created_at") val createdAt: String? = null
 )
 
-
+// DTO for remote pending transactions - MUST match Supabase schema EXACTLY
+@SuppressLint("UnsafeOptInUsageError")
+@Serializable
+data class SyncRemotePendingTransaction(
+    val id: Long? = null, // Supabase int8 - auto-generated
+    @SerialName("user_id") val userId: String,
+    val amount: Long,
+    val content: String,
+    val category: String,
+    val timestamp: Long,
+    val source: String,
+    @SerialName("raw_body") val rawBody: String? = null,
+    @SerialName("is_expense") val isExpense: Boolean,
+    @SerialName("detected_at") val detectedAt: Long,
+    @SerialName("updated_at") val updatedAt: Long
+)
 
 /**
  * Manages synchronization between local Room DB and Supabase.

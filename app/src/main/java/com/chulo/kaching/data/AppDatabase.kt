@@ -12,7 +12,7 @@ import androidx.room.TypeConverters
  */
 @Database(
     entities = [Transaction::class, CategoryLabel::class, Budget::class, PendingTransaction::class, UserProfile::class],
-    version = 11,
+    version = 13,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
