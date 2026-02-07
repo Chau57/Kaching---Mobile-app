@@ -41,6 +41,9 @@ data class Budget(
     val isSynced: Boolean = false
 ) {
     companion object {
+        /** Special category ID for the total budget across all categories */
+        const val TOTAL_BUDGET_CATEGORY = "_total_budget_"
+
         /**
          * Gets the current month_year string in "YYYY-MM" format
          */
@@ -48,7 +51,7 @@ data class Budget(
             val calendar = java.util.Calendar.getInstance()
             val year = calendar.get(java.util.Calendar.YEAR)
             val month = calendar.get(java.util.Calendar.MONTH) + 1 // Calendar.MONTH is 0-indexed
-            return String.format("%04d-%02d", year, month)
+            return String.format(java.util.Locale.US, "%04d-%02d", year, month)
         }
 
         /**
@@ -59,7 +62,7 @@ data class Budget(
             calendar.timeInMillis = timestamp
             val year = calendar.get(java.util.Calendar.YEAR)
             val month = calendar.get(java.util.Calendar.MONTH) + 1
-            return String.format("%04d-%02d", year, month)
+            return String.format(java.util.Locale.US, "%04d-%02d", year, month)
         }
     }
 }

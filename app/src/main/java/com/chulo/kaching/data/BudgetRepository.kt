@@ -1,5 +1,6 @@
 package com.chulo.kaching.data
 
+import android.annotation.SuppressLint
 import android.util.Log
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
@@ -11,10 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * DTO for remote budgets - MUST match Supabase schema EXACTLY
- * Columns: id (uuid), user_id (uuid), amount (int8), category (text), month_year (text), created_at, updated_at
- */
+@SuppressLint("UnsafeOptInUsageError")
 @Serializable
 data class RemoteBudget(
     val id: String,
@@ -27,33 +25,29 @@ data class RemoteBudget(
 )
 
 /**
- * Repository for Budget operations.
- * All operations are scoped to the current logged-in user.
- * Supports sync with Supabase.
+ * Repository for Budget operations with Supabase sync.
  */
 class BudgetRepository(
     private val budgetDao: BudgetDao,
     private val authRepository: AuthRepository
 ) {
-    private val supabase = SupabaseModule.client
-
     companion object {
         private const val TAG = "BudgetRepository"
     }
+    
+    private val supabase = SupabaseModule.client
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> userScopedFlow(provider: (String) -> Flow<T>, default: T): Flow<T> {
-        return authRepository.sessionStatus.flatMapLatest {
-            val userId = authRepository.effectiveUserId
-            if (userId != null) {
-                provider(userId)
-            } else {
-                flowOf(default)
+        return authRepository.sessionStatus.flatMapLatest { status ->
+            when (status) {
+                is io.github.jan.supabase.gotrue.SessionStatus.Authenticated -> {
+                    authRepository.effectiveUserId?.let { provider(it) } ?: flowOf(default)
+                }
+                else -> flowOf(default)
             }
         }
     }
-
-    // ==================== OBSERVABLE DATA ====================
 
     val allBudgets: Flow<List<Budget>> = userScopedFlow(
         provider = { userId -> budgetDao.getAllBudgets(userId) },
@@ -70,19 +64,29 @@ class BudgetRepository(
         default = null
     )
 
+    /** Get the dedicated Total Budget entry if user has set one */
+    fun getTotalBudgetEntry(monthYear: String = Budget.getCurrentMonthYear()): Flow<Budget?> = userScopedFlow(
+        provider = { userId -> budgetDao.getTotalBudgetEntry(userId, monthYear) },
+        default = null
+    )
+
+    /** Get the sum of all category budgets (excluding Total Budget) */
+    fun getSumOfCategoryBudgets(monthYear: String = Budget.getCurrentMonthYear()): Flow<Long?> = userScopedFlow(
+        provider = { userId -> budgetDao.getSumOfCategoryBudgets(userId, monthYear) },
+        default = null
+    )
+
+    /** Legacy - returns sum of all category budgets */
     fun getTotalBudget(monthYear: String = Budget.getCurrentMonthYear()): Flow<Long?> = userScopedFlow(
         provider = { userId -> budgetDao.getTotalBudget(userId, monthYear) },
         default = null
     )
-
-    // ==================== SYNC OPERATIONS ====================
 
     suspend fun getBudgetByCategorySync(category: String, monthYear: String = Budget.getCurrentMonthYear()): Budget? {
         val userId = authRepository.effectiveUserId ?: return null
         return budgetDao.getBudgetByCategorySync(category, userId, monthYear)
     }
 
-    // ==================== WRITE OPERATIONS ====================
 
     /**
      * Save or update a budget for a category in a specific month.

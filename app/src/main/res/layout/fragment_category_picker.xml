@@ -36,54 +36,8 @@
             app:tint="@color/text_primary"/>
     </RelativeLayout>
 
-    <!-- Search and Create Row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginBottom="16dp">
 
-        <!-- Search Bar -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_chip_outline"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="12dp"
-            android:layout_marginEnd="12dp">
-            
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_category_grid" 
-                app:tint="@color/text_secondary"/> <!-- Reuse grid icon as search icon for now if no dedicated search icon -->
-                
-            <EditText
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_marginStart="8dp"
-                android:background="@android:color/transparent"
-                android:hint="Search"
-                android:textSize="14sp"/>
-        </LinearLayout>
 
-        <!-- Create Button -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_add_custom"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:text="Create new"
-            android:textAllCaps="false"
-            android:textColor="@color/text_primary"
-            app:icon="@drawable/ic_add"
-            app:iconTint="@color/text_primary"
-            android:backgroundTint="@android:color/white"
-            app:strokeColor="#E0E0E0"
-            app:strokeWidth="1dp"
-            app:elevation="0dp"
-            app:cornerRadius="12dp"/>
-    </LinearLayout>
 
     <!-- Category Grid -->
     <androidx.recyclerview.widget.RecyclerView

@@ -366,6 +366,7 @@ object LanguageFilter {
         "car rental" to "transport",
         "ride" to "transport",
         "lyft" to "transport",
+        "transport" to "transport",
 
         // Dining
         "breakfast" to "dining",
@@ -394,6 +395,7 @@ object LanguageFilter {
         "drinks" to "dining",
         "bar" to "dining",
         "pub" to "dining",
+        "dining" to "dining",
 
         // Supermarket
         "supermarket" to "supermarket",
@@ -458,6 +460,7 @@ object LanguageFilter {
         "ticket" to "entertainment",
         "amusement" to "entertainment",
         "theme park" to "entertainment",
+        "entertainment" to "entertainment",
 
         // Health
         "medicine" to "health",
@@ -493,6 +496,7 @@ object LanguageFilter {
         "pedicure" to "beauty",
         "hair" to "beauty",
         "barber" to "beauty",
+        "beauty" to "beauty",
 
         // Bills
         "electricity" to "bills",
@@ -507,6 +511,7 @@ object LanguageFilter {
         "utilities" to "bills",
         "cable" to "bills",
         "subscription" to "bills",
+        "bills" to "bills",
 
         // Housing
         "rent" to "housing",
@@ -520,6 +525,7 @@ object LanguageFilter {
         "renovation" to "housing",
         "appliance" to "housing",
         "ikea" to "housing",
+        "housing" to "housing",
 
         // Education
         "tuition" to "education",
@@ -585,7 +591,9 @@ object LanguageFilter {
         "allowance" to "subsidy",
         "stipend" to "subsidy",
         "refund" to "debt_collect",
-        "reimbursement" to "debt_collect"
+        "reimbursement" to "debt_collect",
+        "debt" to "debt_collect",
+        "subsidy" to "subsidy",
     )
 
     /**

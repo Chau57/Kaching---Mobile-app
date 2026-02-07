@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -42,21 +40,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chulo.kaching.KachingApplication
-import com.chulo.kaching.R
 import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.CategoryTotal
 import com.chulo.kaching.ui.AnalyticsViewModel
 import com.chulo.kaching.ui.AnalyticsViewModelFactory
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -228,10 +220,24 @@ fun AnalyticsScreen() {
 
     // Show BudgetScreen directly for setting budget
     if (showBudgetScreenFor != null && showBudgetScreenFor != "new_budget") {
-        val categoryId = showBudgetScreenFor!!
-        val categoryInfo = getCategoryById(categoryId)
+        val rawCategoryId = showBudgetScreenFor!!
+        val isTotalBudget = rawCategoryId == com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
+        // Normalize category ID to lowercase for consistent matching (except for special Total Budget)
+        val categoryId = if (isTotalBudget) rawCategoryId else rawCategoryId.lowercase()
+        val categoryInfo = if (isTotalBudget) {
+            // Create a virtual category info for Total Budget
+            CategoryInfo(
+                id = com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY,
+                name = "Total Budget",
+                emoji = "∑",
+                color = Primary,
+                iconResId = com.chulo.kaching.R.drawable.ic_cat_chart
+            )
+        } else {
+            getCategoryById(categoryId)
+        }
         val scope = rememberCoroutineScope()
-        val budgetMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
+        val budgetMonthYear = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth + 1)
 
         // Get all transactions and budget for this category
         val allTransactions by repository.allTransactions.collectAsState(initial = emptyList())
@@ -239,7 +245,9 @@ fun AnalyticsScreen() {
         val budget by budgetFlow.collectAsState(initial = null)
 
         // Generate monthly spending data for BudgetScreen chart
-        val monthlySpendingData = remember(allTransactions, categoryId) {
+        // Generate monthly spending data for BudgetScreen chart
+        // For Total Budget: include ALL expenses; for category: filter by category
+        val monthlySpendingData = remember(allTransactions, categoryId, isTotalBudget) {
             val data = mutableListOf<Pair<String, Long>>()
             for (i in 5 downTo 0) {
                 val cal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
@@ -258,10 +266,18 @@ fun AnalyticsScreen() {
                     set(Calendar.MILLISECOND, 999)
                 }.timeInMillis
 
-                val monthSpending = allTransactions
-                    .filter { it.category.equals(categoryId, ignoreCase = true) &&
-                              it.timestamp in monthStart..monthEnd && it.isExpense }
-                    .sumOf { it.amount }
+                val monthSpending = if (isTotalBudget) {
+                    // Total Budget: sum ALL expenses
+                    allTransactions
+                        .filter { it.timestamp in monthStart..monthEnd && it.isExpense }
+                        .sumOf { it.amount }
+                } else {
+                    // Category budget: filter by category
+                    allTransactions
+                        .filter { it.category.equals(categoryId, ignoreCase = true) &&
+                                  it.timestamp in monthStart..monthEnd && it.isExpense }
+                        .sumOf { it.amount }
+                }
 
                 val label = "${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.YEAR)}"
                 data.add(label to monthSpending)
@@ -279,9 +295,12 @@ fun AnalyticsScreen() {
             onBack = { showBudgetScreenFor = null },
             onSave = { budgetAmount ->
                 scope.launch {
-                    budgetRepository.saveBudget(categoryId, budgetAmount, budgetMonthYear)
+                    // Wait for save to complete before navigating back
+                    val saved = budgetRepository.saveBudget(categoryId, budgetAmount, budgetMonthYear)
+                    if (saved) {
+                        showBudgetScreenFor = null
+                    }
                 }
-                showBudgetScreenFor = null
             }
         )
         return
@@ -298,28 +317,42 @@ fun AnalyticsScreen() {
 
     // Show new budget dialog with category picker
     if (showNewBudgetDialog) {
-        val scope = rememberCoroutineScope()
-        val budgetMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
         val monthNames = listOf("January", "February", "March", "April", "May", "June",
                                 "July", "August", "September", "October", "November", "December")
 
+        // Compute budgeted categories for the selected month
+        val dialogMonthYear = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth + 1)
+        val dialogMonthlyBudgets = allBudgets.filter {
+            it.monthYear == dialogMonthYear &&
+            it.category != com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
+        }
+        val dialogBudgetedCategoryIds = dialogMonthlyBudgets.map { it.category }.toSet()
+        val dialogHasTotalBudget = allBudgets.any {
+            it.monthYear == dialogMonthYear &&
+            it.category == com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
+        }
+
         NewBudgetDialog(
             monthName = "${monthNames[selectedMonth]} $selectedYear",
+            budgetedCategoryIds = dialogBudgetedCategoryIds,
+            hasTotalBudget = dialogHasTotalBudget,
             onDismiss = { showNewBudgetDialog = false },
-            onSave = { categoryId, amount ->
-                scope.launch {
-                    budgetRepository.saveBudget(categoryId, amount, budgetMonthYear)
-                }
+            onCategorySelected = { categoryId ->
+                // Navigate to BudgetScreen for this category
+                showBudgetScreenFor = categoryId
                 showNewBudgetDialog = false
             }
         )
     }
     if (showDetailCategoryScreen != null) {
+        // Pass the selected month for budget context
+        val detailBudgetMonthYear = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth + 1)
         DetailCategoryScreen(
             categoryId = showDetailCategoryScreen!!,
             repository = repository,
             startDate = currentDateRange.first,
             endDate = currentDateRange.second,
+            budgetMonthYear = detailBudgetMonthYear,
             onBack = { showDetailCategoryScreen = null }
         )
         return
@@ -564,6 +597,15 @@ fun AnalyticsScreen() {
 
                 // ============== BUDGETS TAB ==============
                 1 -> Box(modifier = Modifier.fillMaxSize()) {
+                    // Calculate selectedMonthYear and collect totalBudgetEntry outside LazyColumn
+                    val selectedMonthYear = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth + 1)
+                    val monthlyBudgets = allBudgets.filter {
+                        it.monthYear == selectedMonthYear &&
+                        it.category != com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
+                    }
+                    val totalBudgetEntry by budgetRepository.getTotalBudgetEntry(selectedMonthYear)
+                        .collectAsState(initial = null)
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -592,17 +634,22 @@ fun AnalyticsScreen() {
 
                         item { Spacer(modifier = Modifier.height(16.dp)) }
 
-                        // Filter budgets by selected month/year
-                        val selectedMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
-                        val monthlyBudgets = allBudgets.filter { it.monthYear == selectedMonthYear }
 
                         // Budget Summary Card
                         item {
-                            val totalBudget = monthlyBudgets.sumOf { it.amount }
+                            // Use dedicated Total Budget if set, otherwise sum of category budgets
+                            val effectiveTotalBudget = totalBudgetEntry?.amount
+                                ?: monthlyBudgets.sumOf { it.amount }
                             val totalSpent = processedCategoryTotals.sumOf { it.total }
+                            val hasDedicatedTotalBudget = totalBudgetEntry != null
+
                             BudgetSummaryCard(
-                                totalBudget = totalBudget,
-                                totalSpent = totalSpent
+                                totalBudget = effectiveTotalBudget,
+                                totalSpent = totalSpent,
+                                hasDedicatedBudget = hasDedicatedTotalBudget,
+                                onEditClick = {
+                                    showBudgetScreenFor = com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
+                                }
                             )
                         }
 
@@ -630,7 +677,9 @@ fun AnalyticsScreen() {
 
                         items(validBudgets.size) { index ->
                             val budget = validBudgets[index]
-                            val spent = processedCategoryTotals.find { it.category == budget.category }?.total ?: 0L
+                            val spent = processedCategoryTotals.find {
+                                it.category.equals(budget.category, ignoreCase = true)
+                            }?.total ?: 0L
                             BudgetListItem(
                                 categoryId = budget.category,
                                 budgetAmount = budget.amount,
@@ -644,9 +693,9 @@ fun AnalyticsScreen() {
                     }
 
                     // Unbudgeted Categories Section
-                    val budgetedCategoryIds = validBudgets.map { it.category }.toSet()
+                    val budgetedCategoryIds = validBudgets.map { it.category.lowercase() }.toSet()
                     val unbudgetedCategories = processedCategoryTotals.filter {
-                        it.category !in budgetedCategoryIds &&
+                        it.category.lowercase() !in budgetedCategoryIds &&
                         !it.category.equals("undefined", ignoreCase = true) &&
                         !it.category.equals("general", ignoreCase = true) &&
                         !it.category.equals("other_expense", ignoreCase = true) &&
@@ -2359,14 +2408,18 @@ fun BudgetMonthHeader(
 @Composable
 fun BudgetSummaryCard(
     totalBudget: Long,
-    totalSpent: Long
+    totalSpent: Long,
+    hasDedicatedBudget: Boolean = false,
+    onEditClick: () -> Unit = {}
 ) {
     val progress = if (totalBudget > 0) (totalSpent.toFloat() / totalBudget).coerceIn(0f, 1f) else 0f
     val remaining = totalBudget - totalSpent
     val isOverBudget = totalSpent > totalBudget
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onEditClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isOverBudget) Color(0xFFFFF3F3) else Color(0xFFF0FFF4)
@@ -2378,20 +2431,38 @@ fun BudgetSummaryCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
                 Column {
-                    Text(
-                        text = "Total Budget",
-                        fontSize = 14.sp,
-                        color = TextSecondary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Total Budget",
+                            fontSize = 14.sp,
+                            color = TextSecondary
+                        )
+                        if (hasDedicatedBudget) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "✓",
+                                fontSize = 12.sp,
+                                color = Primary
+                            )
+                        }
+                    }
                     Text(
                         text = formatCurrency(totalBudget),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
+                    if (!hasDedicatedBudget && totalBudget > 0) {
+                        Text(
+                            text = "(sum of categories)",
+                            fontSize = 11.sp,
+                            color = TextSecondary.copy(alpha = 0.7f)
+                        )
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
@@ -2404,6 +2475,11 @@ fun BudgetSummaryCard(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isOverBudget) Expense else Income
+                    )
+                    Text(
+                        text = "Tap to edit",
+                        fontSize = 11.sp,
+                        color = Primary.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -2594,22 +2670,25 @@ fun UnbudgetedListItem(
     }
 }
 
-// ============== NEW BUDGET DIALOG ==============
+// ============== CATEGORY PICKER FOR BUDGET ==============
 
 @Composable
 fun NewBudgetDialog(
     monthName: String,
+    budgetedCategoryIds: Set<String> = emptySet(), // Categories that already have budgets
+    hasTotalBudget: Boolean = false, // Whether total budget is already set
     onDismiss: () -> Unit,
-    onSave: (categoryId: String, amount: Long) -> Unit
+    onCategorySelected: (categoryId: String) -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var budgetAmount by remember { mutableStateOf("") }
-
     // Get all expense categories (excluding income and system categories)
     val expenseCategories = remember {
         allCategories.values.filter {
+            // Exclude income categories
             it.id != "salary" && it.id != "bonus" && it.id != "investment_return" &&
-            it.id != "other_income" && it.id != "undefined" && it.id != "general" &&
+            it.id != "other_income" && it.id != "profit" && it.id != "debt_collect" &&
+            it.id != "subsidy" && it.id != "investment_income" && it.id != "business" &&
+            // Exclude system categories
+            it.id != "undefined" && it.id != "general" &&
             it.id != "balance_adjustment" && it.id != "other_expense" && it.id != "other" &&
             it.id != "action_more"
         }
@@ -2620,7 +2699,7 @@ fun NewBudgetDialog(
         title = {
             Column {
                 Text(
-                    text = "New Budget",
+                    text = "Select Category",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     color = TextPrimary
@@ -2637,85 +2716,129 @@ fun NewBudgetDialog(
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Category Picker
+                // Total Budget Option at top
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onCategorySelected(com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY)
+                            onDismiss()
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (hasTotalBudget) Income.copy(alpha = 0.1f) else Primary.copy(alpha = 0.1f)
+                    ),
+                    border = BorderStroke(1.dp, if (hasTotalBudget) Income.copy(alpha = 0.3f) else Primary.copy(alpha = 0.3f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(if (hasTotalBudget) Income.copy(alpha = 0.2f) else Primary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "∑",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasTotalBudget) Income else Primary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Total Budget",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (hasTotalBudget) "Edit total budget" else "Set budget for all expenses",
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        }
+                        if (hasTotalBudget) {
+                            Text(
+                                text = "Edit",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Income
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
                 Text(
-                    text = "Select Category",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
+                    text = "Or select a category:",
+                    fontSize = 13.sp,
+                    color = TextSecondary
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Category Grid
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp),
+                        .height(220.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(expenseCategories.size) { index ->
                         val category = expenseCategories[index]
-                        val isSelected = selectedCategory == category.id
+                        val hasBudget = category.id in budgetedCategoryIds
 
-                        CategoryItemView(
-                            category = CategoryItem(
-                                id = category.id,
-                                name = category.name,
-                                iconResId = category.iconResId,
-                                iconEmoji = category.emoji,
-                                color = category.color
-                            ),
-                            isSelected = isSelected,
-                            themeColor = Expense,
-                            onClick = { selectedCategory = category.id }
-                        )
+                        Box {
+                            CategoryItemView(
+                                category = CategoryItem(
+                                    id = category.id,
+                                    name = category.name,
+                                    iconResId = category.iconResId,
+                                    iconEmoji = category.emoji,
+                                    color = if (hasBudget) Income else category.color
+                                ),
+                                isSelected = hasBudget,
+                                themeColor = if (hasBudget) Income else Expense,
+                                onClick = {
+                                    onCategorySelected(category.id)
+                                    onDismiss()
+                                }
+                            )
+                            // Show checkmark for budgeted categories
+                            if (hasBudget) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-4).dp)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Income),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "✓",
+                                        fontSize = 10.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Amount Input
-                Text(
-                    text = "Budget Amount",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = budgetAmount,
-                    onValueChange = { input ->
-                        val clean = input.filter { it.isDigit() }
-                        if (clean.length <= 12) {
-                            budgetAmount = clean
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Enter amount") },
-                    suffix = { Text("đ", color = Primary) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
             }
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amount = budgetAmount.toLongOrNull() ?: 0L
-                    if (selectedCategory != null && amount > 0) {
-                        onSave(selectedCategory!!, amount)
-                    }
-                },
-                enabled = selectedCategory != null && budgetAmount.isNotEmpty() && (budgetAmount.toLongOrNull() ?: 0L) > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = Primary)
-            ) {
-                Text("Create Budget")
-            }
-        },
+        confirmButton = { },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = TextSecondary)

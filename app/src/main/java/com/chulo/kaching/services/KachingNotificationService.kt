@@ -109,14 +109,7 @@ class KachingNotificationService : NotificationListenerService() {
 
             // Show in-app approval dialog (must run on main thread)
             mainHandler.post {
-                showApprovalDialog(
-                    transactionId = insertedId.toInt(),
-                    amount = pendingTransaction.amount,
-                    content = pendingTransaction.content,
-                    category = pendingTransaction.category,
-                    isExpense = pendingTransaction.isExpense,
-                    timestamp = pendingTransaction.timestamp
-                )
+                showApprovalDialog()
             }
 
         } catch (e: Exception) {
@@ -127,28 +120,10 @@ class KachingNotificationService : NotificationListenerService() {
     /**
      * Launch the in-app approval dialog Activity.
      */
-    private fun showApprovalDialog(
-        transactionId: Int,
-        amount: Long,
-        content: String,
-        category: String,
-        isExpense: Boolean,
-        timestamp: Long
-    ) {
+    private fun showApprovalDialog() {
         try {
-            val intent = Intent(this, TransactionApprovalActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(TransactionApprovalActivity.EXTRA_TRANSACTION_ID, transactionId)
-                putExtra(TransactionApprovalActivity.EXTRA_AMOUNT, amount)
-                putExtra(TransactionApprovalActivity.EXTRA_CONTENT, content)
-                putExtra(TransactionApprovalActivity.EXTRA_CATEGORY, category)
-                putExtra(TransactionApprovalActivity.EXTRA_IS_EXPENSE, isExpense)
-                putExtra(TransactionApprovalActivity.EXTRA_TIMESTAMP, timestamp)
-            }
-            
-            // startActivity(intent) // Commented out to satisfy "Only show once on app startup" requirement
+            // Activity launch suppressed as per user preference (Only show once on app startup)
             Log.d(TAG, "New pending transaction recorded. Activity launch suppressed as per user preference.")
-            
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show approval dialog", e)
         }

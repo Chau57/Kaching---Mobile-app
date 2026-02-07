@@ -10,11 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,14 +23,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.KachingApplication
@@ -51,6 +46,7 @@ enum class ChartPeriod(val label: String) {
     MONTH("Month")
 }
 
+@Suppress("UNUSED_PARAMETER") // startDate/endDate reserved for future date filtering
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailCategoryScreen(
@@ -58,6 +54,7 @@ fun DetailCategoryScreen(
     repository: TransactionRepository,
     startDate: Long,
     endDate: Long,
+    budgetMonthYear: String? = null, // Optional: if null, uses current month
     onBack: () -> Unit
 ) {
     // Handle back button press to return to AnalyticsScreen
@@ -74,20 +71,17 @@ fun DetailCategoryScreen(
     val lastViewedTimestamp = remember { UserPreferences.getLastViewedTransactionsTimestamp(context) }
     val viewedTransactionIds by UserPreferences.viewedTransactionIds.collectAsState()
 
-    // Budget from database
-    val budgetFlow = budgetRepository.getBudgetByCategory(categoryId)
+    // Budget from database - use passed month or default to current month
+    // Normalize category ID to lowercase for consistent matching
+    val normalizedCategoryId = categoryId.lowercase()
+    val effectiveMonthYear = budgetMonthYear ?: com.chulo.kaching.data.Budget.getCurrentMonthYear()
+    val budgetFlow = budgetRepository.getBudgetByCategory(normalizedCategoryId, effectiveMonthYear)
     val budget by budgetFlow.collectAsState(initial = null)
     val categoryBudget = budget?.amount
 
     var chartPeriod by remember { mutableStateOf(ChartPeriod.MONTH) }
     var showBudgetScreen by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
-
-    // Get current calendar info
-    val today = Calendar.getInstance()
-    val currentDay = today.get(Calendar.DAY_OF_MONTH)
-    val currentMonth = today.get(Calendar.MONTH)
-    val currentYear = today.get(Calendar.YEAR)
 
     // Generate chart data based on period
     val chartData = remember(allTransactions, categoryId, chartPeriod) {
@@ -234,7 +228,7 @@ fun DetailCategoryScreen(
     val categoryInfo = getCategoryById(categoryId)
 
     // Generate monthly spending data for BudgetScreen chart
-    val monthlySpendingData = remember(allTransactions, categoryId) {
+    val monthlySpendingData = remember(allTransactions, normalizedCategoryId) {
         val data = mutableListOf<Pair<String, Long>>()
         for (i in 5 downTo 0) {
             val cal = Calendar.getInstance().apply { add(Calendar.MONTH, -i) }
@@ -254,7 +248,7 @@ fun DetailCategoryScreen(
             }.timeInMillis
 
             val monthSpending = allTransactions
-                .filter { it.category.equals(categoryId, ignoreCase = true) &&
+                .filter { it.category.equals(normalizedCategoryId, ignoreCase = true) &&
                           it.timestamp in monthStart..monthEnd && it.isExpense }
                 .sumOf { it.amount }
 
@@ -297,7 +291,7 @@ fun DetailCategoryScreen(
     // Show BudgetScreen
     if (showBudgetScreen) {
         BudgetScreen(
-            categoryId = categoryId,
+            categoryId = normalizedCategoryId,
             categoryName = categoryInfo.name,
             categoryColor = categoryInfo.color,
             categoryIconResId = categoryInfo.iconResId,
@@ -306,9 +300,13 @@ fun DetailCategoryScreen(
             onBack = { showBudgetScreen = false },
             onSave = { budgetAmount ->
                 scope.launch {
-                    budgetRepository.saveBudget(categoryId, budgetAmount)
+                    // Wait for save to complete before navigating back
+                    // Use normalized category ID for consistent matching
+                    val saved = budgetRepository.saveBudget(normalizedCategoryId, budgetAmount, effectiveMonthYear)
+                    if (saved) {
+                        showBudgetScreen = false
+                    }
                 }
-                showBudgetScreen = false
             }
         )
         return
@@ -414,11 +412,10 @@ fun DetailCategoryScreen(
                     ) {
                         val maxBarHeight = 120.dp
                         val tooltipAreaHeight = 60.dp
-                        val labelAreaHeight = 40.dp // Fixed height for spacers and text
+                        val labelAreaHeight = 40.dp
                         val totalGraphHeight = maxBarHeight + tooltipAreaHeight
                         val totalHeight = totalGraphHeight + labelAreaHeight
-                        
-                        val density = LocalDensity.current
+
 
                         Box(
                             modifier = Modifier
@@ -583,9 +580,12 @@ fun DetailCategoryScreen(
                         val text = if (categoryBudget != null && categoryBudget > 0L) {
                             "Spending Budget"
                         } else {
-                            val periodName = if (chartPeriod == ChartPeriod.DAY) "days" else "months"
-                            val count = chartData.size
-                            "Average of the last $count $periodName, only counting $periodName with spending"
+                            // Fixed values: 7 days for Day mode, 6 months for Month mode
+                            if (chartPeriod == ChartPeriod.DAY) {
+                                "Average of the last 7 days with spending"
+                            } else {
+                                "Average of the last 6 months with spending"
+                            }
                         }
                         
                         // Use AnnotatedString to color the dashed line prefix
@@ -600,11 +600,11 @@ fun DetailCategoryScreen(
                             
                         Text(
                             text = annotatedText,
-                            fontSize = 10.sp, 
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 8.dp),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -627,7 +627,7 @@ fun DetailCategoryScreen(
                     // Budget set - show budget progress card (always uses monthly spending, adjusts by selected month)
                     BudgetProgressCard(
                         spent = currentMonthSpending,
-                        budget = categoryBudget!!,
+                        budget = categoryBudget,
                         categoryColor = categoryInfo.color,
                         onEditBudget = { showBudgetScreen = true },
                         onDeleteBudget = { showDeleteConfirmation = true }
@@ -761,19 +761,22 @@ fun DetailCategoryScreen(
                             val text = if (categoryBudget != null && categoryBudget > 0L) {
                                 "Spending Budget"
                             } else {
-                                val periodName = if (chartPeriod == ChartPeriod.DAY) "days" else "months"
-                                val count = chartData.size
-                                "Average of the last $count $periodName, only counting $periodName with spending"
+                                // Fixed values: 7 days for Day mode, 6 months for Month mode
+                                if (chartPeriod == ChartPeriod.DAY) {
+                                    "Average of the last 7 days with spending"
+                                } else {
+                                    "Average of the last 6 months with spending"
+                                }
                             }
                                 
                             Text(
                                 text = text,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = TextSecondary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                                    .padding(horizontal = 8.dp)
                             )
                         }
                     }
@@ -825,6 +828,7 @@ fun DetailCategoryScreen(
     }
 }
 
+@Suppress("UNUSED_PARAMETER") // onDeleteBudget reserved for future UI implementation
 @Composable
 private fun BudgetProgressCard(
     spent: Long,

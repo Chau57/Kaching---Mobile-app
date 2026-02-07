@@ -57,11 +57,26 @@ data class SyncGlobalTrainingLabel(
     @SerialName("created_at") val createdAt: String? = null
 )
 
+// DTO for syncing pending transactions to Supabase
+@SuppressLint("UnsafeOptInUsageError")
+@Serializable
+data class SyncRemotePendingTransaction(
+    val id: Long? = null, // Supabase int8 - auto-generated
+    @SerialName("user_id") val userId: String,
+    val amount: Long,
+    val content: String,
+    val category: String,
+    val timestamp: Long,
+    val source: String,
+    @SerialName("raw_body") val rawBody: String? = null,
+    @SerialName("is_expense") val isExpense: Boolean,
+    @SerialName("detected_at") val detectedAt: Long
+)
+
 
 
 /**
  * Manages synchronization between local Room DB and Supabase.
- * Strategy: Last-Write-Wins based on updatedAt.
  */
 @OptIn(InternalSerializationApi::class)
 class SyncManager(
@@ -70,42 +85,19 @@ class SyncManager(
 ) {
     private val supabase = SupabaseModule.client
 
-    // DTOs for Remote Data
-    // RemoteCustomCategory is only used here, so we keep it. Other DTOs are defined at file level.
-
-
-
-    private val prefs = database.openHelper.writableDatabase.path?.let { 
-        // Hacky way to get context or just pass it? 
-        // Pass context in constructor is better.
-    }
-
-    // Optimization: We need context for SharedPrefs. 
-    // I will use a simple property var for now or we update constructor.
-    // Changing constructor signature requires updating KachingApplication.
-    // Let's assume we update KachingApplication too.
-
     suspend fun syncTransactions(context: android.content.Context) = withContext(Dispatchers.IO) {
-        val userId = authRepository.effectiveUserId ?: run {
-            Log.w("Sync", "syncTransactions aborted: No effective user ID (currentUserId=${authRepository.currentUserId})")
-            return@withContext
-        }
+        val userId = authRepository.effectiveUserId ?: return@withContext
         val dao = database.transactionDao()
         
         val sharedPrefs = context.getSharedPreferences("kaching_sync", android.content.Context.MODE_PRIVATE)
         val lastSyncTime = sharedPrefs.getLong("last_sync_time", 0L)
         val currentSyncTime = System.currentTimeMillis()
 
-        Log.d("Sync", "=== STARTING SYNC === effectiveUserId=$userId, currentUserId=${authRepository.currentUserId}, lastSyncTime=$lastSyncTime")
-
-        // 1. PUSH local changes
-        // DAO signature: getUnsyncedTransactions(userId: String, lastSyncTime: Long)
+        // PUSH local changes
         val localTransactions = dao.getUnsyncedTransactions(userId, lastSyncTime)
-        Log.d("Sync", "Found ${localTransactions.size} local transactions to push")
-        
+
         localTransactions.forEach { local ->
             try {
-                // If remoteId exists, it's an update, otherwise insert
                 if (local.remoteId == null) {
                     val remote = SyncRemoteTransaction(
                         userId = userId,
@@ -121,12 +113,8 @@ class SyncManager(
                         select()
                     }.decodeSingle<SyncRemoteTransaction>()
                     dao.update(local.copy(remoteId = result.id.toString()))
-                    Log.d("Sync", "Pushed new transaction, got remoteId=${result.id}")
                 } else {
-                    // Update existing
                     val remoteIdValue = local.remoteId.toLongOrNull() ?: return@forEach
-                    // IMPORTANT: Set id=null so it's NOT included in the JSON body.
-                    // The row is identified by the filter, and we can't update the IDENTITY column.
                     val remote = SyncRemoteTransaction(
                         id = null,
                         userId = userId,
@@ -141,39 +129,30 @@ class SyncManager(
                     supabase.from("transactions").update(remote) {
                         filter { eq("id", remoteIdValue) }
                     }
-                    Log.d("Sync", "Updated remote transaction id=$remoteIdValue")
                 }
             } catch (e: Exception) {
-                Log.e("Sync", "Failed to push transaction ${local.id}", e)
+                Log.e("Sync", "Failed to push transaction ${local.id}: ${e.message}")
             }
         }
 
-        // 2. PULL remote changes
+        // PULL remote changes
         try {
             val remoteTransactions = if (lastSyncTime == 0L) {
-                // First sync - get ALL transactions for this user
                 supabase.from("transactions")
                     .select(columns = Columns.ALL) {
-                        filter {
-                            eq("user_id", userId)
-                        }
+                        filter { eq("user_id", userId) }
                     }.decodeList<SyncRemoteTransaction>()
             } else {
-                // Incremental sync - only get newer transactions
                 supabase.from("transactions")
                     .select(columns = Columns.ALL) {
                         filter {
                             eq("user_id", userId)
-                            // Use timestamp because updated_at doesn't exist in Supabase schema
-                            gte("timestamp", lastSyncTime) 
+                            gte("timestamp", lastSyncTime)
                         }
                     }.decodeList<SyncRemoteTransaction>()
             }
 
-            Log.d("Sync", "Pulled ${remoteTransactions.size} transactions from Supabase")
-
             remoteTransactions.forEach { remote ->
-                // remote.id is Long, but local DB uses String for remoteId.
                 val remoteIdStr = remote.id?.toString() ?: return@forEach
                 
                 val existing = dao.getTransactionByRemoteId(remoteIdStr)
@@ -185,33 +164,28 @@ class SyncManager(
                             category = remote.category,
                             timestamp = remote.timestamp,
                             source = TransactionSource.valueOf(remote.source),
-                            rawBody = null, // Not synced from cloud
+                            rawBody = null,
                             isExpense = remote.isExpense,
                             remoteId = remoteIdStr,
                             userId = userId,
-                            updatedAt = remote.timestamp, // Use timestamp as fallback
+                            updatedAt = remote.timestamp,
                             isDeleted = false,
-                            walletType = try { WalletType.valueOf(remote.walletType ?: "CASH") } catch (e: Exception) { WalletType.CASH }
+                            walletType = try { WalletType.valueOf(remote.walletType ?: "CASH") } catch (_: Exception) { WalletType.CASH }
                         )
                     )
-                    Log.d("Sync", "Inserted remote transaction id=$remoteIdStr")
-                } else {
-                    // Update local if remote timestamp is newer
-                    if (remote.timestamp > existing.timestamp) {
-                        dao.update(
-                            existing.copy(
-                                amount = remote.amount,
-                                content = remote.content,
-                                category = remote.category,
-                                timestamp = remote.timestamp,
-                                source = TransactionSource.valueOf(remote.source),
-                                isExpense = remote.isExpense,
-                                remoteId = remoteIdStr,
-                                walletType = try { WalletType.valueOf(remote.walletType ?: "CASH") } catch (e: Exception) { WalletType.CASH }
-                            )
+                } else if (remote.timestamp > existing.timestamp) {
+                    dao.update(
+                        existing.copy(
+                            amount = remote.amount,
+                            content = remote.content,
+                            category = remote.category,
+                            timestamp = remote.timestamp,
+                            source = TransactionSource.valueOf(remote.source),
+                            isExpense = remote.isExpense,
+                            remoteId = remoteIdStr,
+                            walletType = try { WalletType.valueOf(remote.walletType ?: "CASH") } catch (_: Exception) { WalletType.CASH }
                         )
-                        Log.d("Sync", "Updated local transaction from remote id=$remoteIdStr")
-                    }
+                    )
                 }
             }
             
@@ -405,5 +379,86 @@ class SyncManager(
 
     // Custom Category feature removed.
 
+    /**
+     * Sync pending transactions between local and Supabase.
+     * This ensures pending transactions are persisted across app sessions.
+     */
+    suspend fun syncPendingTransactions() = withContext(Dispatchers.IO) {
+        val userId = authRepository.effectiveUserId ?: run {
+            Log.w("Sync", "syncPendingTransactions aborted: No effective user ID")
+            return@withContext
+        }
+
+        val pendingDao = database.pendingTransactionDao()
+
+        Log.d("Sync", "=== SYNCING PENDING TRANSACTIONS === userId=$userId")
+
+        try {
+            // 1. PULL remote pending transactions
+            val remotePending = supabase.from("pending_transactions")
+                .select(columns = Columns.ALL) {
+                    filter {
+                        eq("user_id", userId)
+                    }
+                }.decodeList<SyncRemotePendingTransaction>()
+
+            Log.d("Sync", "Pulled ${remotePending.size} pending transactions from Supabase")
+
+            // Get local pending transactions
+            val localPending = pendingDao.getAllForUser(userId)
+            val localIds = localPending.map { it.id }.toSet()
+
+            // Insert remote pending transactions that don't exist locally
+            remotePending.forEach { remote ->
+                val remoteId = remote.id?.toInt() ?: return@forEach
+                if (remoteId !in localIds) {
+                    // Insert with same ID to maintain consistency
+                    val local = PendingTransaction(
+                        id = remoteId,
+                        amount = remote.amount,
+                        content = remote.content,
+                        category = remote.category,
+                        timestamp = remote.timestamp,
+                        source = try { TransactionSource.valueOf(remote.source) } catch (e: Exception) { TransactionSource.SMS },
+                        rawBody = remote.rawBody,
+                        isExpense = remote.isExpense,
+                        userId = remote.userId,
+                        detectedAt = remote.detectedAt
+                    )
+                    pendingDao.insert(local)
+                    Log.d("Sync", "Inserted pending transaction from remote id=$remoteId")
+                }
+            }
+
+            // 2. PUSH local pending transactions that aren't on remote
+            val remoteIds = remotePending.mapNotNull { it.id?.toInt() }.toSet()
+            localPending.forEach { local ->
+                if (local.id !in remoteIds) {
+                    val remote = SyncRemotePendingTransaction(
+                        id = local.id.toLong(),
+                        userId = userId,
+                        amount = local.amount,
+                        content = local.content,
+                        category = local.category,
+                        timestamp = local.timestamp,
+                        source = local.source.name,
+                        rawBody = local.rawBody,
+                        isExpense = local.isExpense,
+                        detectedAt = local.detectedAt
+                    )
+                    try {
+                        supabase.from("pending_transactions").upsert(remote)
+                        Log.d("Sync", "Pushed pending transaction id=${local.id}")
+                    } catch (e: Exception) {
+                        Log.e("Sync", "Failed to push pending transaction ${local.id}", e)
+                    }
+                }
+            }
+
+            Log.d("Sync", "Pending transactions sync complete")
+        } catch (e: Exception) {
+            Log.e("Sync", "Failed to sync pending transactions", e)
+        }
+    }
 }
 
