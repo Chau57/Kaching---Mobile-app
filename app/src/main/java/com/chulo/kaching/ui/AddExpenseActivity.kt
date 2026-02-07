@@ -148,67 +148,6 @@ class AddExpenseActivity : AppCompatActivity() {
                     }
                 )
 
-                // New Category Dialog
-                val shouldShowNewCategoryDialog by showNewCategoryDialog
-                val isExpenseForDialog by isExpenseForNewCategory
-                if (shouldShowNewCategoryDialog) {
-                    com.chulo.kaching.ui.screens.NewCategoryDialog(
-                        onDismiss = { showNewCategoryDialog.value = false },
-                        onSave = { customCategory ->
-                            // Save to Room and sync to Supabase
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                try {
-                                    val app = application as KachingApplication
-                                    val db = com.chulo.kaching.data.AppDatabase.getDatabase(app)
-                                    
-                                    android.util.Log.d("AddExpense", "Saving custom category: ${customCategory.name}, id=${customCategory.id}")
-                                    
-                                    // Save to local Room database
-                                    db.customCategoryDao().insert(customCategory)
-                                    
-                                    android.util.Log.d("AddExpense", "Category saved to Room successfully")
-                                    
-                                    // Verify it was saved
-                                    val saved = db.customCategoryDao().getById(customCategory.id)
-                                    android.util.Log.d("AddExpense", "Verification: saved category = ${saved?.name ?: "NULL"}")
-                                    
-                                    // Sync to Supabase
-                                    try {
-                                        app.syncManager.syncCustomCategories()
-                                        android.util.Log.d("AddExpense", "Synced to Supabase")
-                                    } catch (e: Exception) {
-                                        android.util.Log.e("AddExpense", "Failed to sync custom category to Supabase", e)
-                                    }
-                                    
-                                    withContext(Dispatchers.Main) {
-                                        // Convert to CategoryItem and select it
-                                        val color = try {
-                                            Color(android.graphics.Color.parseColor(customCategory.colorHex))
-                                        } catch (e: Exception) { Color.Gray }
-                                        
-                                        val categoryItem = CategoryItem(
-                                            id = customCategory.id,
-                                            name = customCategory.name,
-                                            iconResId = customCategory.iconResId,
-                                            iconEmoji = customCategory.iconEmoji,
-                                            color = color
-                                        )
-                                        selectedCategoryFromPicker.value = categoryItem
-                                        showNewCategoryDialog.value = false
-                                        Toast.makeText(this@AddExpenseActivity, "✅ Category created: ${customCategory.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                } catch (e: Exception) {
-                                    android.util.Log.e("AddExpense", "FAILED to save custom category", e)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(this@AddExpenseActivity, "❌ Failed to save: ${e.message}", Toast.LENGTH_LONG).show()
-                                        showNewCategoryDialog.value = false
-                                    }
-                                }
-                            }
-                        },
-                        initialIsExpense = isExpenseForDialog
-                    )
-                }
             }
         }
     }
@@ -216,8 +155,7 @@ class AddExpenseActivity : AppCompatActivity() {
     /**
      * Show category picker bottom sheet. Preserves existing behavior converting adapter Category to Compose CategoryItem.
      */
-    private val showNewCategoryDialog = mutableStateOf(false)
-    private val isExpenseForNewCategory = mutableStateOf(true)
+
 
     private fun showCategoryPicker(isExpense: Boolean) {
         val bottomSheet = CategoryPickerBottomSheet.newInstance(isExpense)
@@ -225,10 +163,6 @@ class AddExpenseActivity : AppCompatActivity() {
             // Convert from CategoryGridAdapter.Category to Compose CategoryItem
             val composeCategory = mapToComposeCategory(category)
             selectedCategoryFromPicker.value = composeCategory
-        }
-        bottomSheet.setOnAddCustomClickListener {
-            isExpenseForNewCategory.value = isExpense
-            showNewCategoryDialog.value = true
         }
         bottomSheet.show(supportFragmentManager, CategoryPickerBottomSheet.TAG)
     }

@@ -7,18 +7,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-    import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +47,12 @@ import com.chulo.kaching.compose_demo.*
 import com.chulo.kaching.data.CategoryTotal
 import com.chulo.kaching.ui.AnalyticsViewModel
 import com.chulo.kaching.ui.AnalyticsViewModelFactory
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -67,6 +80,7 @@ enum class ReportPeriod(val label: String) {
     CUSTOM("Custom")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AnalyticsScreen() {
     val context = LocalContext.current
@@ -89,7 +103,7 @@ fun AnalyticsScreen() {
     var selectedYear by remember { mutableStateOf(calendar.get(Calendar.YEAR)) }
 
     // Custom Week: 7 Days from Selected Date
-    var weekStartMillis by remember { 
+    var weekStartMillis by remember {
         mutableStateOf(Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -97,16 +111,16 @@ fun AnalyticsScreen() {
             set(Calendar.MILLISECOND, 0)
             // Default to Monday of current week if desired, or just today
             set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-        }.timeInMillis) 
+        }.timeInMillis)
     }
-    
-    var customStartMillis by remember { 
-        mutableStateOf(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -30) }.timeInMillis) 
+
+    var customStartMillis by remember {
+        mutableStateOf(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -30) }.timeInMillis)
     }
-    var customEndMillis by remember { 
-        mutableStateOf(System.currentTimeMillis()) 
+    var customEndMillis by remember {
+        mutableStateOf(System.currentTimeMillis())
     }
-    
+
     // Trigger filter update when selection changes
     LaunchedEffect(selectedPeriod, selectedDay, selectedWeek, selectedMonth, selectedYear, customStartMillis, customEndMillis, weekStartMillis) {
         val (start, end) = when (selectedPeriod) {
@@ -156,12 +170,13 @@ fun AnalyticsScreen() {
     }
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-    
+
     var showUndefinedScreen by remember { mutableStateOf(false) }
-    
-    var showCalendarScreen by remember { mutableStateOf(false) }
 
     var showDetailCategoryScreen by remember { mutableStateOf<String?>(null) }
+    
+    // Tab state - Hoisted to survive navigation
+    val pagerState = rememberPagerState(pageCount = { 2 })
 
     // State for showing BudgetScreen directly from "Set now" button
     var showBudgetScreenFor by remember { mutableStateOf<String?>(null) }
@@ -212,14 +227,15 @@ fun AnalyticsScreen() {
     }
 
     // Show BudgetScreen directly for setting budget
-    if (showBudgetScreenFor != null) {
+    if (showBudgetScreenFor != null && showBudgetScreenFor != "new_budget") {
         val categoryId = showBudgetScreenFor!!
         val categoryInfo = getCategoryById(categoryId)
         val scope = rememberCoroutineScope()
+        val budgetMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
 
         // Get all transactions and budget for this category
         val allTransactions by repository.allTransactions.collectAsState(initial = emptyList())
-        val budgetFlow = budgetRepository.getBudgetByCategory(categoryId)
+        val budgetFlow = budgetRepository.getBudgetByCategory(categoryId, budgetMonthYear)
         val budget by budgetFlow.collectAsState(initial = null)
 
         // Generate monthly spending data for BudgetScreen chart
@@ -263,7 +279,7 @@ fun AnalyticsScreen() {
             onBack = { showBudgetScreenFor = null },
             onSave = { budgetAmount ->
                 scope.launch {
-                    budgetRepository.saveBudget(categoryId, budgetAmount)
+                    budgetRepository.saveBudget(categoryId, budgetAmount, budgetMonthYear)
                 }
                 showBudgetScreenFor = null
             }
@@ -271,6 +287,33 @@ fun AnalyticsScreen() {
         return
     }
 
+    // State for new budget dialog
+    var showNewBudgetDialog by remember { mutableStateOf(false) }
+
+    // Handle new_budget trigger
+    if (showBudgetScreenFor == "new_budget") {
+        showNewBudgetDialog = true
+        showBudgetScreenFor = null
+    }
+
+    // Show new budget dialog with category picker
+    if (showNewBudgetDialog) {
+        val scope = rememberCoroutineScope()
+        val budgetMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
+        val monthNames = listOf("January", "February", "March", "April", "May", "June",
+                                "July", "August", "September", "October", "November", "December")
+
+        NewBudgetDialog(
+            monthName = "${monthNames[selectedMonth]} $selectedYear",
+            onDismiss = { showNewBudgetDialog = false },
+            onSave = { categoryId, amount ->
+                scope.launch {
+                    budgetRepository.saveBudget(categoryId, amount, budgetMonthYear)
+                }
+                showNewBudgetDialog = false
+            }
+        )
+    }
     if (showDetailCategoryScreen != null) {
         DetailCategoryScreen(
             categoryId = showDetailCategoryScreen!!,
@@ -278,13 +321,6 @@ fun AnalyticsScreen() {
             startDate = currentDateRange.first,
             endDate = currentDateRange.second,
             onBack = { showDetailCategoryScreen = null }
-        )
-        return
-    }
-
-    if (showCalendarScreen) {
-        CalendarScreen(
-            onBack = { showCalendarScreen = false }
         )
         return
     }
@@ -301,29 +337,26 @@ fun AnalyticsScreen() {
     val processedCategoryTotals = remember(categoryTotals) {
         val undefinedList = categoryTotals.filter { it.category == "undefined" || it.category == "general" }
         val rest = categoryTotals.filter { it.category != "undefined" && it.category != "general" }
-        
+
         val mergedUndefined = if (undefinedList.isNotEmpty()) {
             val total = undefinedList.sumOf { it.total }
             val count = undefinedList.sumOf { it.count }
             CategoryTotal("undefined", total, count)
         } else null
-        
+
         val result = rest.toMutableList()
         if (mergedUndefined != null) {
              result.add(mergedUndefined)
         }
         result.sortedByDescending { it.total }
     }
-    
+
     // Recalculate spending based on processed list to ensure consistency
     val displayedSpending = processedCategoryTotals.sumOf { it.total }
-    
-    // Smart Insight visibility
-    var showInsight by remember { mutableStateOf(true) }
-    
-    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", 
+
+    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    
+
     // Dynamic date text based on period
     val currentDateText = when (selectedPeriod) {
         ReportPeriod.DAY -> {
@@ -350,194 +383,341 @@ fun AnalyticsScreen() {
             "${sdf.format(customStartMillis)} - ${sdf.format(customEndMillis)}"
         }
     }
-    
+
     // Chart colors removed - using category-specific colors instead
 
-    LazyColumn(
+    // Tab state
+    val scope = rememberCoroutineScope()
+    val tabs = listOf("Report", "Budgets")
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(BackgroundPrimary)
-            .padding(20.dp),
-        contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         // ============== HEADER ==============
-        item {
-            Text(
-                text = "✨ Financial Report ✨",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        
-        item { Spacer(modifier = Modifier.height(32.dp)) }
+        Text(
+            text = "Analytics",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 20.dp, bottom = 16.dp)
+        )
 
-        // ============== CALENDAR VIEW ENTRY ==============
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(
-                    onClick = { showCalendarScreen = true }
+        // ============== TAB ROW ==============
+        TabRow(
+            selectedTabIndex = pagerState.currentPage,
+            containerColor = BackgroundPrimary,
+            contentColor = Primary,
+            indicator = { tabPositions ->
+                TabRowDefaults.Indicator(
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[pagerState.currentPage]),
+                    color = Primary
+                )
+            }
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = pagerState.currentPage == index,
+                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    text = {
+                        Text(
+                            text = title,
+                            fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    selectedContentColor = Primary,
+                    unselectedContentColor = TextSecondary
+                )
+            }
+        }
+
+        // ============== PAGER CONTENT ==============
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            when (page) {
+                // ============== CHARTS TAB ==============
+                0 -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CalendarToday,
-                        contentDescription = null,
-                        tint = Primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Calendar View",
-                        color = Primary
-                    )
+                    // Period Selector
+                    item {
+                        ReportPeriodSelector(
+                            selectedPeriod = selectedPeriod,
+                            onPeriodChange = { selectedPeriod = it },
+                            currentDateText = currentDateText,
+                            currentMonth = selectedMonth,
+                            currentYear = selectedYear,
+                            currentWeek = selectedWeek,
+                            currentDay = selectedDay,
+                            onDateSelected = { day, week, month, year ->
+                                selectedDay = day
+                                selectedWeek = week
+                                selectedMonth = month
+                                selectedYear = year
+                            },
+                            onPrevious = {
+                                when (selectedPeriod) {
+                                    ReportPeriod.DAY -> {
+                                        val cal = Calendar.getInstance().apply {
+                                            set(Calendar.YEAR, selectedYear)
+                                            set(Calendar.MONTH, selectedMonth)
+                                            set(Calendar.DAY_OF_MONTH, selectedDay)
+                                            add(Calendar.DAY_OF_MONTH, -1)
+                                        }
+                                        selectedDay = cal.get(Calendar.DAY_OF_MONTH)
+                                        selectedMonth = cal.get(Calendar.MONTH)
+                                        selectedYear = cal.get(Calendar.YEAR)
+                                    }
+                                    ReportPeriod.WEEK -> {
+                                        val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
+                                        cal.add(Calendar.DAY_OF_YEAR, -7)
+                                        weekStartMillis = cal.timeInMillis
+                                    }
+                                    ReportPeriod.MONTH -> {
+                                        if (selectedMonth == 0) {
+                                            selectedMonth = 11
+                                            selectedYear--
+                                        } else selectedMonth--
+                                    }
+                                    ReportPeriod.YEAR -> selectedYear--
+                                    ReportPeriod.CUSTOM -> { /* Open date picker */ }
+                                }
+                            },
+                            onNext = {
+                                when (selectedPeriod) {
+                                    ReportPeriod.DAY -> {
+                                        val cal = Calendar.getInstance().apply {
+                                            set(Calendar.YEAR, selectedYear)
+                                            set(Calendar.MONTH, selectedMonth)
+                                            set(Calendar.DAY_OF_MONTH, selectedDay)
+                                            add(Calendar.DAY_OF_MONTH, 1)
+                                        }
+                                        selectedDay = cal.get(Calendar.DAY_OF_MONTH)
+                                        selectedMonth = cal.get(Calendar.MONTH)
+                                        selectedYear = cal.get(Calendar.YEAR)
+                                    }
+                                    ReportPeriod.WEEK -> {
+                                        val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
+                                        cal.add(Calendar.DAY_OF_YEAR, 7)
+                                        weekStartMillis = cal.timeInMillis
+                                    }
+                                    ReportPeriod.MONTH -> {
+                                        if (selectedMonth == 11) {
+                                            selectedMonth = 0
+                                            selectedYear++
+                                        } else selectedMonth++
+                                    }
+                                    ReportPeriod.YEAR -> selectedYear++
+                                    ReportPeriod.CUSTOM -> { /* Open date picker */ }
+                                }
+                            },
+                            customStart = customStartMillis,
+                            customEnd = customEndMillis,
+                            onCustomRangeChange = { start, end ->
+                                customStartMillis = start
+                                customEndMillis = end
+                            },
+                            weekStart = weekStartMillis,
+                            onWeekStartChange = { weekStartMillis = it }
+                        )
+                    }
+
+                    item { Spacer(modifier = Modifier.height(24.dp)) }
+
+                    // Donut Chart
+                    item {
+                        DonutChartCard(
+                            totalAmount = displayedSpending,
+                            categoryTotals = processedCategoryTotals,
+                            selectedCategory = selectedCategory,
+                            onCategorySelected = { selectedCategory = it }
+                        )
+                    }
+
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
+
+                    // Category List
+                    if (processedCategoryTotals.isEmpty()) {
+                        item {
+                            EmptyBreakdownState()
+                        }
+                    } else {
+                        itemsIndexed(processedCategoryTotals) { index, category ->
+                            CategoryBreakdownItem(
+                                category = category,
+                                isSelected = category.category == selectedCategory,
+                                onClick = { showDetailCategoryScreen = category.category },
+                                showDivider = index < processedCategoryTotals.size - 1
+                            )
+                        }
+                    }
+                }
+
+                // ============== BUDGETS TAB ==============
+                1 -> Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp),
+                        contentPadding = PaddingValues(top = 16.dp, bottom = 100.dp)
+                    ) {
+                        // Month Navigation Header
+                        item {
+                            BudgetMonthHeader(
+                                selectedMonth = selectedMonth,
+                                selectedYear = selectedYear,
+                                onPrevious = {
+                                    if (selectedMonth == 0) {
+                                        selectedMonth = 11
+                                        selectedYear--
+                                    } else selectedMonth--
+                                },
+                                onNext = {
+                                    if (selectedMonth == 11) {
+                                        selectedMonth = 0
+                                        selectedYear++
+                                    } else selectedMonth++
+                                }
+                            )
+                        }
+
+                        item { Spacer(modifier = Modifier.height(16.dp)) }
+
+                        // Filter budgets by selected month/year
+                        val selectedMonthYear = String.format("%04d-%02d", selectedYear, selectedMonth + 1)
+                        val monthlyBudgets = allBudgets.filter { it.monthYear == selectedMonthYear }
+
+                        // Budget Summary Card
+                        item {
+                            val totalBudget = monthlyBudgets.sumOf { it.amount }
+                            val totalSpent = processedCategoryTotals.sumOf { it.total }
+                            BudgetSummaryCard(
+                                totalBudget = totalBudget,
+                                totalSpent = totalSpent
+                            )
+                        }
+
+                    item { Spacer(modifier = Modifier.height(20.dp)) }
+
+                    // Budgeted Categories Section
+                    val validBudgets = monthlyBudgets.filter {
+                        !it.category.equals("undefined", ignoreCase = true) &&
+                        !it.category.equals("general", ignoreCase = true) &&
+                        !it.category.equals("other_expense", ignoreCase = true) &&
+                        !it.category.equals("other", ignoreCase = true)
+                    }
+
+                    if (validBudgets.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Budgeted Categories",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                        }
+
+                        item { Spacer(modifier = Modifier.height(12.dp)) }
+
+                        items(validBudgets.size) { index ->
+                            val budget = validBudgets[index]
+                            val spent = processedCategoryTotals.find { it.category == budget.category }?.total ?: 0L
+                            BudgetListItem(
+                                categoryId = budget.category,
+                                budgetAmount = budget.amount,
+                                spentAmount = spent,
+                                onClick = { showDetailCategoryScreen = budget.category }
+                            )
+                            if (index < validBudgets.size - 1) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    }
+
+                    // Unbudgeted Categories Section
+                    val budgetedCategoryIds = validBudgets.map { it.category }.toSet()
+                    val unbudgetedCategories = processedCategoryTotals.filter {
+                        it.category !in budgetedCategoryIds &&
+                        !it.category.equals("undefined", ignoreCase = true) &&
+                        !it.category.equals("general", ignoreCase = true) &&
+                        !it.category.equals("other_expense", ignoreCase = true) &&
+                        !it.category.equals("other", ignoreCase = true)
+                    }
+
+                    if (unbudgetedCategories.isNotEmpty()) {
+                        item { Spacer(modifier = Modifier.height(24.dp)) }
+
+                        item {
+                            Text(
+                                text = "Without Budget",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextSecondary
+                            )
+                        }
+
+                        item { Spacer(modifier = Modifier.height(12.dp)) }
+
+                        items(unbudgetedCategories.size) { index ->
+                            val category = unbudgetedCategories[index]
+                            UnbudgetedListItem(
+                                categoryId = category.category,
+                                spentAmount = category.total,
+                                onSetBudget = { showBudgetScreenFor = category.category }
+                            )
+                            if (index < unbudgetedCategories.size - 1) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    }
+
+                    item { Spacer(modifier = Modifier.height(80.dp)) }
+                }
+
+                // Persistent Add Budget Button
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .padding(16.dp)
+                ) {
+                    Button(
+                        onClick = { showBudgetScreenFor = "new_budget" },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add",
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Add Budget",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(32.dp)) }
-        
-        // ============== PERIOD SELECTOR + DATE NAVIGATOR ==============
-        item {
-            ReportPeriodSelector(
-                selectedPeriod = selectedPeriod,
-                onPeriodChange = { selectedPeriod = it },
-                currentDateText = currentDateText,
-                currentMonth = selectedMonth,
-                currentYear = selectedYear,
-                currentWeek = selectedWeek,
-                currentDay = selectedDay,
-                onDateSelected = { day, week, month, year ->
-                    selectedDay = day
-                    selectedWeek = week
-                    selectedMonth = month
-                    selectedYear = year
-                },
-                onPrevious = {
-                    when (selectedPeriod) {
-                        ReportPeriod.DAY -> {
-                            val cal = Calendar.getInstance().apply {
-                                set(Calendar.YEAR, selectedYear)
-                                set(Calendar.MONTH, selectedMonth)
-                                set(Calendar.DAY_OF_MONTH, selectedDay)
-                                add(Calendar.DAY_OF_MONTH, -1)
-                            }
-                            selectedDay = cal.get(Calendar.DAY_OF_MONTH)
-                            selectedMonth = cal.get(Calendar.MONTH)
-                            selectedYear = cal.get(Calendar.YEAR)
-                        }
-                        ReportPeriod.WEEK -> {
-                            val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
-                            cal.add(Calendar.DAY_OF_YEAR, -7)
-                            weekStartMillis = cal.timeInMillis
-                        }
-                        ReportPeriod.MONTH -> {
-                            if (selectedMonth == 0) {
-                                selectedMonth = 11
-                                selectedYear--
-                            } else selectedMonth--
-                        }
-                        ReportPeriod.YEAR -> selectedYear--
-                        ReportPeriod.CUSTOM -> { /* Open date picker */ }
-                    }
-                },
-                onNext = {
-                    when (selectedPeriod) {
-                        ReportPeriod.DAY -> {
-                            val cal = Calendar.getInstance().apply {
-                                set(Calendar.YEAR, selectedYear)
-                                set(Calendar.MONTH, selectedMonth)
-                                set(Calendar.DAY_OF_MONTH, selectedDay)
-                                add(Calendar.DAY_OF_MONTH, 1)
-                            }
-                            selectedDay = cal.get(Calendar.DAY_OF_MONTH)
-                            selectedMonth = cal.get(Calendar.MONTH)
-                            selectedYear = cal.get(Calendar.YEAR)
-                        }
-                        ReportPeriod.WEEK -> {
-                            val cal = Calendar.getInstance().apply { timeInMillis = weekStartMillis }
-                            cal.add(Calendar.DAY_OF_YEAR, 7)
-                            weekStartMillis = cal.timeInMillis
-                        }
-                        ReportPeriod.MONTH -> {
-                            if (selectedMonth == 11) {
-                                selectedMonth = 0
-                                selectedYear++
-                            } else selectedMonth++
-                        }
-                        ReportPeriod.YEAR -> selectedYear++
-                        ReportPeriod.CUSTOM -> { /* Open date picker */ }
-                    }
-                },
-                customStart = customStartMillis,
-                customEnd = customEndMillis,
-                onCustomRangeChange = { start, end ->
-                    customStartMillis = start
-                    customEndMillis = end
-                },
-                weekStart = weekStartMillis,
-                onWeekStartChange = { weekStartMillis = it }
-            )
-        }
-        
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-        
-        // ============== SMART INSIGHT BANNER ==============
-        if (showInsight) {
-            item {
-                SmartInsightBanner(
-                    insightText = "Your dining expenses are 15% lower than last month. Good job sticking to the meal plan!",
-                    onDismiss = { showInsight = false }
-                )
-            }
-        }
-        
-        item { Spacer(modifier = Modifier.height(24.dp)) }
-        
-        item {
-                DonutChartCard(
-                    totalAmount = displayedSpending,
-                    categoryTotals = processedCategoryTotals,
-                    selectedCategory = selectedCategory,
-                    onCategorySelected = { selectedCategory = it }
-                )
-            }
-        
-
-        
-        // ============== CATEGORY LIST ==============
-        if (processedCategoryTotals.isEmpty()) {
-            item {
-                EmptyBreakdownState()
-            }
-        } else {
-            itemsIndexed(processedCategoryTotals) { index, category ->
-                CategoryBreakdownItem(
-                    category = category,
-                    isSelected = category.category == selectedCategory,
-                    onClick = { showDetailCategoryScreen = category.category },
-                    showDivider = index < processedCategoryTotals.size - 1
-                )
-            }
-        }
-
-        // ============== SPENDING BUDGET SECTION ==============
-        item {
-            BudgetOverviewCard(
-                categoryTotals = processedCategoryTotals,
-                budgets = allBudgets,
-                onCategoryClick = { categoryId -> showDetailCategoryScreen = categoryId },
-                onSetBudget = { categoryId -> showBudgetScreenFor = categoryId }
-            )
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(80.dp))
-        }
     }
+}
 }
 
 // ============== REPORT PERIOD SELECTOR (MoMo Style - Dialog Based) ==============
@@ -563,13 +743,13 @@ fun ReportPeriodSelector(
 ) {
     val context = LocalContext.current
     var showPeriodDialog by remember { mutableStateOf(false) }
-    
+
     // For visual pickers - initialize from current values
     var tempSelectedDay by remember { mutableStateOf(currentDay) }
     var tempSelectedMonth by remember { mutableStateOf(currentMonth) }
     var tempSelectedYear by remember { mutableStateOf(currentYear) }
     var tempSelectedWeek by remember { mutableStateOf(currentWeek) }
-    
+
     // Sync temp values when dialog opens
     LaunchedEffect(showPeriodDialog) {
         if (showPeriodDialog) {
@@ -579,54 +759,113 @@ fun ReportPeriodSelector(
             tempSelectedWeek = currentWeek
         }
     }
-    
-    // Main Date Display Card
+
+    // Main Date Display Card (Styled like BudgetMonthHeader)
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { showPeriodDialog = true },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = BackgroundCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .background(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Primary.copy(alpha = 0.15f),
+                            Primary.copy(alpha = 0.05f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Primary.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 12.dp)
         ) {
-            Column {
-                Text(
-                    text = currentDateText,
-                    fontSize = 22.sp, // Larger for clarity
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Primary // Highlight color
-                )
-                Text(
-                    text = "${selectedPeriod.label} Report",
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-            }
-            
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PrimaryLight.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarToday,
-                    contentDescription = "Select Date Range",
-                    tint = Primary,
-                    modifier = Modifier.size(22.dp)
-                )
+                // Previous Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Primary.copy(alpha = 0.3f), CircleShape)
+                        .clickable { onPrevious() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = "Previous",
+                        tint = Primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                // Center Date Display (Clickable for Dialog)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { showPeriodDialog = true },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = Primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = currentDateText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                    }
+                    Text(
+                        text = "${selectedPeriod.label} Report",
+                        fontSize = 12.sp,
+                        color = TextSecondary.copy(alpha = 0.8f)
+                    )
+                }
+
+                // Next Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Primary.copy(alpha = 0.3f), CircleShape)
+                        .clickable { onNext() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Next",
+                        tint = Primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
-    
+
     // Period + Date Selection Dialog with Visual Pickers
     if (showPeriodDialog) {
         AlertDialog(
@@ -678,7 +917,7 @@ fun ReportPeriodSelector(
                             }
                         }
                     }
-                    
+
                     // Visual Picker based on Period Type
                     when (selectedPeriod) {
                         ReportPeriod.DAY -> {
@@ -711,12 +950,12 @@ fun ReportPeriodSelector(
                                 }
                             }
                         }
-                        
+
                         ReportPeriod.MONTH -> {
                             // Month Picker - 3x4 Grid
-                            val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", 
+                            val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                            
+
                             // Year selector
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -736,7 +975,7 @@ fun ReportPeriodSelector(
                                     Text("▶", fontSize = 18.sp, color = Primary)
                                 }
                             }
-                            
+
                             // Month Grid
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (row in 0..3) {
@@ -768,12 +1007,12 @@ fun ReportPeriodSelector(
                                 }
                             }
                         }
-                        
+
                         ReportPeriod.YEAR -> {
                             // Year Picker - Grid of years
                             val currentYear = Calendar.getInstance().get(Calendar.YEAR)
                             val years = (currentYear - 5..currentYear + 2).toList()
-                            
+
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (row in years.chunked(4)) {
                                     Row(
@@ -803,7 +1042,7 @@ fun ReportPeriodSelector(
                                 }
                             }
                         }
-                        
+
                         ReportPeriod.WEEK -> {
                             // Week Picker - Calendar style with weeks
 
@@ -813,7 +1052,7 @@ fun ReportPeriodSelector(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { 
+                                IconButton(onClick = {
                                     if (tempSelectedMonth == 0) {
                                         tempSelectedMonth = 11
                                         tempSelectedYear--
@@ -821,7 +1060,7 @@ fun ReportPeriodSelector(
                                 }) {
                                     Text("◀", fontSize = 18.sp, color = Primary)
                                 }
-                                val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", 
+                                val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
                                 Text(
                                     "${monthNames[tempSelectedMonth]} $tempSelectedYear",
@@ -829,7 +1068,7 @@ fun ReportPeriodSelector(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
-                                IconButton(onClick = { 
+                                IconButton(onClick = {
                                     if (tempSelectedMonth == 11) {
                                         tempSelectedMonth = 0
                                         tempSelectedYear++
@@ -838,10 +1077,10 @@ fun ReportPeriodSelector(
                                     Text("▶", fontSize = 18.sp, color = Primary)
                                 }
                             }
-                            
+
                             // Standard Mon-Sun Calendar
                             val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-                            
+
                             // Render Headers
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -859,7 +1098,7 @@ fun ReportPeriodSelector(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            
+
                             // Render Grid Rows
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -869,23 +1108,23 @@ fun ReportPeriodSelector(
                                     set(tempSelectedYear, tempSelectedMonth, 1, 0, 0, 0)
                                     set(Calendar.MILLISECOND, 0)
                                 }
-                                
+
                                 // Determine Start of Grid (First Monday)
                                 // If 1st is Mon, start there. If Wed, go back 2 days.
                                 // Calendar.DAY_OF_WEEK: Sun=1, Mon=2...
                                 val dow = firstOfMonth.get(Calendar.DAY_OF_WEEK)
                                 val daysBack = if (dow == Calendar.SUNDAY) 6 else dow - 2
-                                
+
                                 val gridStartCal = (firstOfMonth.clone() as Calendar).apply {
                                     add(Calendar.DAY_OF_YEAR, -daysBack)
                                 }
-                                
+
                                 for (weekOffset in 0..5) {
                                     // Row represents a Mon-Sun week
                                     val rowStartCal = (gridStartCal.clone() as Calendar).apply {
                                         add(Calendar.DAY_OF_YEAR, weekOffset * 7)
                                     }
-                                    
+
                                     // Skip if we've drifted too far from the selected month
                                     if (weekOffset > 0 && rowStartCal.get(Calendar.MONTH) != tempSelectedMonth && rowStartCal.get(Calendar.MONTH) != (tempSelectedMonth + 11) % 12) {
                                         continue
@@ -893,10 +1132,10 @@ fun ReportPeriodSelector(
 
                                     // Determine week number from the "representative" day
                                     // But logic is now: Arbitrary Start.
-                                    
+
                                     // Row (Mon-Sun still).
                                     // Click on Day -> Set weekStart.
-                                    
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -912,13 +1151,13 @@ fun ReportPeriodSelector(
                                                 set(Calendar.SECOND, 0)
                                                 set(Calendar.MILLISECOND, 0)
                                             }
-                                            
+
                                             val dayMillis = currentDayCal.timeInMillis
-                                            
+
                                             // Check if part of selected 7-day period
                                             // period = weekStart .. weekStart+6d
                                             // Normalize weekStart
-                                            val wsCal = Calendar.getInstance().apply { 
+                                            val wsCal = Calendar.getInstance().apply {
                                                 timeInMillis = weekStart
                                                 set(Calendar.HOUR_OF_DAY, 0)
                                                 set(Calendar.MINUTE, 0)
@@ -928,10 +1167,10 @@ fun ReportPeriodSelector(
                                             val wsMillis = wsCal.timeInMillis
                                             val diff = (dayMillis - wsMillis) / (24*3600*1000)
                                             val isSelected = diff in 0..6
-                                            
+
                                             val isCurrentMonth = currentDayCal.get(Calendar.MONTH) == tempSelectedMonth
                                             val displayDay = currentDayCal.get(Calendar.DAY_OF_MONTH).toString()
-                                            
+
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -955,7 +1194,7 @@ fun ReportPeriodSelector(
                                     }
                                 }
                             }
-                            
+
                             // Show selected week date range (Using weekStart)
                             Spacer(Modifier.height(12.dp))
                             val wsCal = Calendar.getInstance().apply { timeInMillis = weekStart }
@@ -980,16 +1219,16 @@ fun ReportPeriodSelector(
                                 )
                             }
                         }
-                        
+
                         ReportPeriod.CUSTOM -> {
                             // Custom Range - Combined Date Range Display
                             // Use passed params: customStart, customEnd
                             val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH) }
 
                             Text("📅 Custom Date Range", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            
+
                             Spacer(Modifier.height(12.dp))
-                            
+
                             // Combined Date Range Card
                             Row(
                                 modifier = Modifier
@@ -1033,7 +1272,7 @@ fun ReportPeriodSelector(
                                         color = Primary
                                     )
                                 }
-                                
+
                                 // Arrow
                                 Text(
                                     "→",
@@ -1042,7 +1281,7 @@ fun ReportPeriodSelector(
                                     color = Primary,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
-                                
+
                                 // End Date Box
                                 Column(
                                     modifier = Modifier
@@ -1077,7 +1316,7 @@ fun ReportPeriodSelector(
                                     )
                                 }
                             }
-                            
+
                             // Duration preview
                             val daysDiff = ((customEnd - customStart) / (1000 * 60 * 60 * 24)).toInt()
                             Row(
@@ -1099,7 +1338,7 @@ fun ReportPeriodSelector(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { 
+                    onClick = {
                         // Apply selected values through callback
                         onDateSelected(
                             tempSelectedDay,
@@ -1107,7 +1346,7 @@ fun ReportPeriodSelector(
                             tempSelectedMonth,
                             tempSelectedYear
                         )
-                        showPeriodDialog = false 
+                        showPeriodDialog = false
                     },
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -1159,9 +1398,9 @@ fun SmartInsightBanner(
             ) {
                 Text("✨", fontSize = 16.sp)
             }
-            
+
             Spacer(modifier = Modifier.width(12.dp))
-            
+
             // Text Content
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1178,7 +1417,7 @@ fun SmartInsightBanner(
                     lineHeight = 18.sp
                 )
             }
-            
+
             // Close Button
             Icon(
                 imageVector = Icons.Default.Close,
@@ -1210,10 +1449,10 @@ fun DonutChartCard(
             val sweep = if (totalDisplayed > 0) (item.total.toFloat() / totalDisplayed) * 360f else 0f
             val start = currentAngle
             currentAngle += sweep
-            
+
             // Resolve Color
-            val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find { 
-                it.name.equals(item.category, ignoreCase = true) 
+            val cat = com.chulo.kaching.adapters.CategoryGridAdapter.DEFAULT_CATEGORIES.find {
+                it.name.equals(item.category, ignoreCase = true)
             }
             val colorInt = try {
                  if (cat != null) cat.colorHex.toColorInt()
@@ -1303,7 +1542,7 @@ fun DonutChartCard(
                 }
             }
         }
-        
+
         Spacer(modifier = Modifier.height(12.dp))
         Box(
             modifier = Modifier
@@ -1453,18 +1692,18 @@ fun DonutChartCustomLayout(
         val donutRadius = fixedRadiusPx
 
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        
+
         layout(width, height) {
             val leftItems = mutableListOf<Pair<Int, ChartSliceData>>()
             val rightItems = mutableListOf<Pair<Int, ChartSliceData>>()
-            
+
             slices.forEachIndexed { index, slice ->
                 var mid = slice.startAngle + slice.sweepAngle / 2
                 while (mid < 0) mid += 360
                 while (mid >= 360) mid -= 360
                 if (mid > 90 && mid < 270) leftItems.add(index to slice) else rightItems.add(index to slice)
             }
-            
+
              fun getProjectedY(slice: ChartSliceData): Float {
                  val mid = slice.startAngle + slice.sweepAngle / 2
                  val rad = mid * (Math.PI / 180).toFloat()
@@ -1472,7 +1711,7 @@ fun DonutChartCustomLayout(
              }
              leftItems.sortBy { getProjectedY(it.second) }
              rightItems.sortBy { getProjectedY(it.second) }
-             
+
              // Dynamic sizing based on number of items
              val maxItemsPerSide = maxOf(leftItems.size, rightItems.size)
              val spacingDp = when {
@@ -1488,20 +1727,20 @@ fun DonutChartCustomLayout(
               val totalLeftHeight = leftMeasuredHeights.sum() + (leftItems.size - 1).coerceAtLeast(0) * verticalSpacing
               var yCursorLeft = (height - totalLeftHeight) / 2f
               if (yCursorLeft < 0f) yCursorLeft = 0f
-              
+
               leftItems.forEach { (index, _) ->
                   val p = placeables[index]
                   // Position left labels at left edge of screen
                   p.place(0, yCursorLeft.toInt())
                   yCursorLeft += p.height + verticalSpacing
               }
-              
+
               // Layout Right - position labels at right edge of screen, right-aligned
               val rightMeasuredHeights = rightItems.map { placeables[it.first].height }
               val totalRightHeight = rightMeasuredHeights.sum() + (rightItems.size - 1).coerceAtLeast(0) * verticalSpacing
               var yCursorRight = (height - totalRightHeight) / 2f
               if (yCursorRight < 0f) yCursorRight = 0f
-             
+
              rightItems.forEach { (index, _) ->
                  val p = placeables[index]
                  // Position right labels at right edge of screen
@@ -1558,7 +1797,7 @@ fun ChartLabelItem(
                  color = slice.color
              )
         }
-        
+
         Text(
             text = getCategoryById(slice.category.category).name,
             fontSize = nameFontSize,
@@ -1882,7 +2121,7 @@ fun CreateBudgetItemCard(
                     color = TextSecondary
                 )
             }
-            
+
             // "Set now ->" Footer
             Box(
                 modifier = Modifier
@@ -2013,6 +2252,478 @@ fun BudgetItemCard(
             }
         }
     }
+}
+
+// ============== BUDGET TAB COMPONENTS ==============
+
+@Composable
+fun BudgetMonthHeader(
+    selectedMonth: Int,
+    selectedYear: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val months = listOf("January", "February", "March", "April", "May", "June",
+                        "July", "August", "September", "October", "November", "December")
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Primary.copy(alpha = 0.15f),
+                            Primary.copy(alpha = 0.05f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Primary.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Previous Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Primary.copy(alpha = 0.3f), CircleShape)
+                        .clickable { onPrevious() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = "Previous Month",
+                        tint = Primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                // Month Display
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${months[selectedMonth]} $selectedYear",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                }
+
+                // Next Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Primary.copy(alpha = 0.3f), CircleShape)
+                        .clickable { onNext() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Next Month",
+                        tint = Primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BudgetSummaryCard(
+    totalBudget: Long,
+    totalSpent: Long
+) {
+    val progress = if (totalBudget > 0) (totalSpent.toFloat() / totalBudget).coerceIn(0f, 1f) else 0f
+    val remaining = totalBudget - totalSpent
+    val isOverBudget = totalSpent > totalBudget
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isOverBudget) Color(0xFFFFF3F3) else Color(0xFFF0FFF4)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Total Budget",
+                        fontSize = 14.sp,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = formatCurrency(totalBudget),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (isOverBudget) "Over Budget" else "Remaining",
+                        fontSize = 14.sp,
+                        color = if (isOverBudget) Expense else Income
+                    )
+                    Text(
+                        text = formatCurrency(kotlin.math.abs(remaining)),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isOverBudget) Expense else Income
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Progress Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE0E0E0))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (isOverBudget) Expense else Primary)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Spent ${formatCurrency(totalSpent)} of ${formatCurrency(totalBudget)} (${(progress * 100).toInt()}%)",
+                fontSize = 12.sp,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+fun BudgetListItem(
+    categoryId: String,
+    budgetAmount: Long,
+    spentAmount: Long,
+    onClick: () -> Unit
+) {
+    val category = getCategoryById(categoryId)
+    val progress = if (budgetAmount > 0) (spentAmount.toFloat() / budgetAmount).coerceIn(0f, 1f) else 0f
+    val isOverBudget = spentAmount > budgetAmount
+    val categoryColor = category.color
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Category Icon
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(categoryColor.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = category.iconResId),
+                    contentDescription = category.name,
+                    tint = categoryColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = category.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "${formatCurrency(spentAmount)} / ${formatCurrency(budgetAmount)}",
+                        fontSize = 13.sp,
+                        color = if (isOverBudget) Expense else TextSecondary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Progress Bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFFE8E8E8))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (isOverBudget) Expense else categoryColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UnbudgetedListItem(
+    categoryId: String,
+    spentAmount: Long,
+    onSetBudget: () -> Unit
+) {
+    val category = getCategoryById(categoryId)
+    val categoryColor = category.color
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSetBudget() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFE0E0E0)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Category Icon
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(categoryColor.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = category.iconResId),
+                    contentDescription = category.name,
+                    tint = categoryColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = category.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Spent ${formatCurrency(spentAmount)}",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            }
+
+            // Set Budget Button
+            TextButton(
+                onClick = onSetBudget,
+                colors = ButtonDefaults.textButtonColors(contentColor = Primary)
+            ) {
+                Text(
+                    text = "Set Budget",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+// ============== NEW BUDGET DIALOG ==============
+
+@Composable
+fun NewBudgetDialog(
+    monthName: String,
+    onDismiss: () -> Unit,
+    onSave: (categoryId: String, amount: Long) -> Unit
+) {
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var budgetAmount by remember { mutableStateOf("") }
+
+    // Get all expense categories (excluding income and system categories)
+    val expenseCategories = remember {
+        allCategories.values.filter {
+            it.id != "salary" && it.id != "bonus" && it.id != "investment_return" &&
+            it.id != "other_income" && it.id != "undefined" && it.id != "general" &&
+            it.id != "balance_adjustment" && it.id != "other_expense" && it.id != "other" &&
+            it.id != "action_more"
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = "New Budget",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "for $monthName",
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // Category Picker
+                Text(
+                    text = "Select Category",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Category Grid
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(expenseCategories.size) { index ->
+                        val category = expenseCategories[index]
+                        val isSelected = selectedCategory == category.id
+
+                        CategoryItemView(
+                            category = CategoryItem(
+                                id = category.id,
+                                name = category.name,
+                                iconResId = category.iconResId,
+                                iconEmoji = category.emoji,
+                                color = category.color
+                            ),
+                            isSelected = isSelected,
+                            themeColor = Expense,
+                            onClick = { selectedCategory = category.id }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Amount Input
+                Text(
+                    text = "Budget Amount",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = budgetAmount,
+                    onValueChange = { input ->
+                        val clean = input.filter { it.isDigit() }
+                        if (clean.length <= 12) {
+                            budgetAmount = clean
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Enter amount") },
+                    suffix = { Text("đ", color = Primary) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amount = budgetAmount.toLongOrNull() ?: 0L
+                    if (selectedCategory != null && amount > 0) {
+                        onSave(selectedCategory!!, amount)
+                    }
+                },
+                enabled = selectedCategory != null && budgetAmount.isNotEmpty() && (budgetAmount.toLongOrNull() ?: 0L) > 0,
+                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            ) {
+                Text("Create Budget")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(20.dp)
+    )
 }
 
 // ============== HELPER FUNCTIONS ==============

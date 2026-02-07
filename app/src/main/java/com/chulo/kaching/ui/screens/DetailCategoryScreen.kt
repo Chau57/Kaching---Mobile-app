@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,6 +81,7 @@ fun DetailCategoryScreen(
 
     var chartPeriod by remember { mutableStateOf(ChartPeriod.MONTH) }
     var showBudgetScreen by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     // Get current calendar info
     val today = Calendar.getInstance()
@@ -260,6 +262,36 @@ fun DetailCategoryScreen(
             data.add(label to monthSpending)
         }
         data
+    }
+
+    // Delete Confirmation Dialog
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete Budget") },
+            text = { Text("Are you sure you want to delete the budget for this category?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            budgetRepository.deleteBudget(categoryId)
+                        }
+                        showDeleteConfirmation = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
+            containerColor = BackgroundCard,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary
+        )
     }
 
     // Show BudgetScreen
@@ -597,7 +629,8 @@ fun DetailCategoryScreen(
                         spent = currentMonthSpending,
                         budget = categoryBudget!!,
                         categoryColor = categoryInfo.color,
-                        onEditBudget = { showBudgetScreen = true }
+                        onEditBudget = { showBudgetScreen = true },
+                        onDeleteBudget = { showDeleteConfirmation = true }
                     )
                 } else {
                     // No budget - show normal summary with selected period spending (adjusts by Day/Month toggle)
@@ -797,7 +830,8 @@ private fun BudgetProgressCard(
     spent: Long,
     budget: Long,
     categoryColor: Color,
-    onEditBudget: () -> Unit
+    onEditBudget: () -> Unit,
+    onDeleteBudget: () -> Unit
 ) {
     val progress = (spent.toFloat() / budget).coerceIn(0f, 1f)
     val remaining = budget - spent
@@ -814,7 +848,7 @@ private fun BudgetProgressCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Header with edit option
+            // Header with edit and delete options
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -826,13 +860,21 @@ private fun BudgetProgressCard(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                Text(
-                    text = "Edit",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Primary,
-                    modifier = Modifier.clickable { onEditBudget() }
-                )
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Edit Button
+                    Text(
+                        text = "Edit",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Primary,
+                        modifier = Modifier
+                            .clickable { onEditBudget() }
+                            .padding(end = 16.dp)
+                    )
+                    
+
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
