@@ -95,42 +95,6 @@ class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { !isDataReadyState.value }
         super.onCreate(savedInstanceState)
-        
-        setContent {
-            KachingComposeTheme {
-                // Track authentication state
-                var isAuthenticated by remember { mutableStateOf<Boolean?>(null) }
-                // Track data loading state (Splash)
-                var isDataReady by remember { mutableStateOf(false) }
-                
-                // Observe session status
-                LaunchedEffect(Unit) {
-                    authRepository.sessionStatus.collectLatest { status ->
-                        val isAuth = when (status) {
-                            is SessionStatus.Authenticated -> true
-                            is SessionStatus.NotAuthenticated -> false
-                            else -> null 
-                        }
-                        isAuthenticated = isAuth
-                        
-                        // If authenticated, sync transactions and user profile
-                        if (isAuth == true) {
-                            lifecycleScope.launch {
-                                // Show Splash/Loading
-                                isDataReady = false
-                                
-                                try {
-                                    // Use SyncManager for robust sync (fixes missing data/ID issues)
-                                    syncManager.syncTransactions(this@MainActivity)
-                                    // Sync budgets from Supabase (fix: budget data was not displayed after login)
-                                    syncManager.syncBudgets()
-                                    // Sync pending transactions from Supabase
-                                    syncManager.syncPendingTransactions()
-                                    // Also sync labels if needed
-                                    // syncManager.syncGlobalLabels()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                }
 
         lifecycleScope.launch {
             authRepository.sessionStatus.collectLatest { status ->

@@ -180,11 +180,11 @@ fun BudgetMonthHeader(selectedMonth: Int, selectedYear: Int, onPrevious: () -> U
 }
 
 @Composable
-fun BudgetSummaryCard(totalBudget: Long, totalSpent: Long) {
+fun BudgetSummaryCard(totalBudget: Long, totalSpent: Long, hasDedicatedBudget: Boolean = false, onEditClick: () -> Unit = {}) {
     val progress = if (totalBudget > 0) (totalSpent.toFloat() / totalBudget).coerceIn(0f, 1f) else 0f
     val remaining = totalBudget - totalSpent
     val isOver = totalSpent > totalBudget
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (isOver) Color(0xFFFFF3F3) else Color(0xFFF0FFF4)), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().clickable { onEditClick() }, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (isOver) Color(0xFFFFF3F3) else Color(0xFFF0FFF4)), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
@@ -207,7 +207,7 @@ fun BudgetSummaryCard(totalBudget: Long, totalSpent: Long) {
 }
 
 @Composable
-fun BudgetListItem(categoryId: String, budgetAmount: Long, spentAmount: Long, onClick: () -> Unit, onDelete: () -> Unit) {
+fun BudgetListItem(categoryId: String, budgetAmount: Long, spentAmount: Long, onClick: () -> Unit, onDelete: () -> Unit = {}) {
     val cat = getCategoryById(categoryId)
     val progress = if (budgetAmount > 0) (spentAmount.toFloat() / budgetAmount).coerceIn(0f, 1f) else 0f
     val isOver = spentAmount > budgetAmount
@@ -297,3 +297,90 @@ fun NewBudgetDialog(monthName: String, onDismiss: () -> Unit, onSave: (String, L
         shape = RoundedCornerShape(20.dp)
     )
 }
+
+@Composable
+fun CategoryPickerDialog(
+    monthName: String,
+    budgetedCategoryIds: Set<String> = emptySet(),
+    hasTotalBudget: Boolean = false,
+    onDismiss: () -> Unit,
+    onCategorySelected: (categoryId: String) -> Unit
+) {
+    val expenseCategories = remember {
+        allCategories.values.filter {
+            it.id !in listOf(
+                "salary", "bonus", "investment_return", "other_income",
+                "profit", "debt_collect", "subsidy", "investment_income", "business",
+                "undefined", "general", "balance_adjustment", "other_expense", "other", "action_more"
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text("Select Category", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("for $monthName", fontSize = 14.sp, color = TextSecondary)
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        onCategorySelected(Budget.TOTAL_BUDGET_CATEGORY)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (hasTotalBudget) Income.copy(alpha = 0.1f) else Primary.copy(alpha = 0.1f)),
+                    border = BorderStroke(1.dp, if (hasTotalBudget) Income.copy(alpha = 0.3f) else Primary.copy(alpha = 0.3f))
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(if (hasTotalBudget) Income.copy(alpha = 0.2f) else Primary.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                            Text("∑", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = if (hasTotalBudget) Income else Primary)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Total Budget", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            Text(if (hasTotalBudget) "Edit total budget" else "Set budget for all expenses", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        if (hasTotalBudget) Text("Edit", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Income)
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Or select a category:", fontSize = 13.sp, color = TextSecondary)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(expenseCategories.size) { index ->
+                        val category = expenseCategories[index]
+                        val hasBudget = category.id in budgetedCategoryIds
+                        Box {
+                            CategoryItemView(
+                                category = CategoryItem(category.id, category.name, category.iconResId, category.emoji, if (hasBudget) Income else category.color),
+                                isSelected = hasBudget,
+                                themeColor = if (hasBudget) Income else Expense,
+                                onClick = { onCategorySelected(category.id); onDismiss() }
+                            )
+                            if (hasBudget) {
+                                Box(modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(16.dp).clip(CircleShape).background(Income), contentAlignment = Alignment.Center) {
+                                    Text("✓", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) } },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(20.dp)
+    )
+}
+

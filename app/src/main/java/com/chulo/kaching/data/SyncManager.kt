@@ -443,7 +443,8 @@ class SyncManager(
                         source = local.source.name,
                         rawBody = local.rawBody,
                         isExpense = local.isExpense,
-                        detectedAt = local.detectedAt
+                        detectedAt = local.detectedAt,
+                        updatedAt = System.currentTimeMillis()
                     )
                     try {
                         supabase.from("pending_transactions").upsert(remote)

@@ -2,11 +2,15 @@ package com.chulo.kaching.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,8 +27,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,9 +57,9 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.sqrt
 import java.util.*
+import java.text.DecimalFormat
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -142,6 +150,7 @@ fun AnalyticsScreen() {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var showUndefinedScreen by remember { mutableStateOf(false) }
     var showDetailCategoryScreen by remember { mutableStateOf<String?>(null) }
+    var showBudgetScreenFor by remember { mutableStateOf<String?>(null) }
     val pagerState = rememberPagerState(pageCount = { 2 })
 
     // Compute current date range for DetailCategoryScreen
@@ -288,12 +297,12 @@ fun AnalyticsScreen() {
             it.category == com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
         }
 
-        NewBudgetDialog(
+        CategoryPickerDialog(
             monthName = "${monthNames[selectedMonth]} $selectedYear",
             budgetedCategoryIds = dialogBudgetedCategoryIds,
             hasTotalBudget = dialogHasTotalBudget,
             onDismiss = { showNewBudgetDialog = false },
-            onCategorySelected = { categoryId ->
+            onCategorySelected = { categoryId: String ->
                 // Navigate to BudgetScreen for this category
                 showBudgetScreenFor = categoryId
                 showNewBudgetDialog = false
@@ -608,10 +617,6 @@ fun AnalyticsScreen() {
                             if (index < validBudgets.size - 1) {
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
-                            ReportPeriod.WEEK -> { weekStartMillis -= 7 * 24 * 3600 * 1000L }
-                            ReportPeriod.MONTH -> { if (selectedMonth == 0) { selectedMonth = 11; selectedYear-- } else selectedMonth-- }
-                            ReportPeriod.YEAR -> selectedYear--
-                            else -> {}
                         }
                     }
 
@@ -689,7 +694,6 @@ fun AnalyticsScreen() {
             }
         }
     }
-}
 }
 
 // ============== REPORT PERIOD SELECTOR (MoMo Style - Dialog Based) ==============
@@ -1319,128 +1323,19 @@ fun ReportPeriodSelector(
                             tempSelectedYear
                         )
                         showPeriodDialog = false
-                    },
-                    onNext = {
-                        when (selectedPeriod) {
-                            ReportPeriod.DAY -> {
-                                val cal = Calendar.getInstance().apply { set(selectedYear, selectedMonth, selectedDay); add(Calendar.DAY_OF_MONTH, 1) }
-                                selectedDay = cal.get(Calendar.DAY_OF_MONTH); selectedMonth = cal.get(Calendar.MONTH); selectedYear = cal.get(Calendar.YEAR)
-                            }
-                            ReportPeriod.WEEK -> { weekStartMillis += 7 * 24 * 3600 * 1000L }
-                            ReportPeriod.MONTH -> { if (selectedMonth == 11) { selectedMonth = 0; selectedYear++ } else selectedMonth++ }
-                            ReportPeriod.YEAR -> selectedYear++
-                            else -> {}
-                        }
                     }
+                ) {
+                    Text("Apply", color = Primary, fontWeight = FontWeight.Bold)
                 }
-            }
-            .drawBehind {
-                val width = this.size.width
-                val height = this.size.height
-                val center = Offset(width / 2f, height / 2f)
-                // Use fixed radius for the donut
-                val radiusPx = fixedRadiusPx
-                val donutThickness = radiusPx * 0.55f // Thicker stroke = smaller inner circle
-
-                // --- DRAW DONUT ---
-                slices.forEach { slice ->
-                    val isSelected = slice.category.category == selectedCategory
-                    // Slightly larger highlight when selected
-                    val stroke = if (isSelected) donutThickness + 6.dp.toPx() else donutThickness
-
-                    drawArc(
-                        color = slice.color,
-                        startAngle = slice.startAngle,
-                        sweepAngle = slice.sweepAngle,
-                        useCenter = false,
-                        topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
-                        size = androidx.compose.ui.geometry.Size(radiusPx * 2, radiusPx * 2),
-                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                    )
-
-                    // Draw white divider
-                    val endAngleRad = (slice.startAngle + slice.sweepAngle) * (PI / 180).toFloat()
-                    val lineStart = Offset(
-                        center.x + (radiusPx - stroke / 2) * cos(endAngleRad),
-                        center.y + (radiusPx - stroke / 2) * sin(endAngleRad)
-                    )
-                    val lineEnd = Offset(
-                        center.x + (radiusPx + stroke / 2) * cos(endAngleRad),
-                        center.y + (radiusPx + stroke / 2) * sin(endAngleRad)
-                    )
-
-                    drawLine(
-                        color = Color.White,
-                        start = lineStart,
-                        end = lineEnd,
-                        strokeWidth = with(this@drawBehind) { 2.dp.toPx() }
-                    )
+            },
+            dismissButton = {
+                TextButton(onClick = { showPeriodDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
                 }
-            }
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-
-        // Use fixed donut radius for positioning labels
-        val donutRadius = fixedRadiusPx
-
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-
-        layout(width, height) {
-            val leftItems = mutableListOf<Pair<Int, ChartSliceData>>()
-            val rightItems = mutableListOf<Pair<Int, ChartSliceData>>()
-
-            slices.forEachIndexed { index, slice ->
-                var mid = slice.startAngle + slice.sweepAngle / 2
-                while (mid < 0) mid += 360
-                while (mid >= 360) mid -= 360
-                if (mid > 90 && mid < 270) leftItems.add(index to slice) else rightItems.add(index to slice)
-            }
-
-             fun getProjectedY(slice: ChartSliceData): Float {
-                 val mid = slice.startAngle + slice.sweepAngle / 2
-                 val rad = mid * (Math.PI / 180).toFloat()
-                 return height / 2f + sin(rad) * donutRadius
-             }
-             leftItems.sortBy { getProjectedY(it.second) }
-             rightItems.sortBy { getProjectedY(it.second) }
-
-             // Dynamic sizing based on number of items
-             val maxItemsPerSide = maxOf(leftItems.size, rightItems.size)
-             val spacingDp = when {
-                 maxItemsPerSide <= 2 -> 8.dp
-                 maxItemsPerSide <= 3 -> 5.dp
-                 maxItemsPerSide <= 4 -> 3.dp
-                 else -> 2.dp
-             }
-             val verticalSpacing = with(density) { spacingDp.toPx() }
-
-              // Layout Left - position labels at left edge of screen, left-aligned
-              val leftMeasuredHeights = leftItems.map { placeables[it.first].height }
-              val totalLeftHeight = leftMeasuredHeights.sum() + (leftItems.size - 1).coerceAtLeast(0) * verticalSpacing
-              var yCursorLeft = (height - totalLeftHeight) / 2f
-              if (yCursorLeft < 0f) yCursorLeft = 0f
-
-              leftItems.forEach { (index, _) ->
-                  val p = placeables[index]
-                  // Position left labels at left edge of screen
-                  p.place(0, yCursorLeft.toInt())
-                  yCursorLeft += p.height + verticalSpacing
-              }
-
-              // Layout Right - position labels at right edge of screen, right-aligned
-              val rightMeasuredHeights = rightItems.map { placeables[it.first].height }
-              val totalRightHeight = rightMeasuredHeights.sum() + (rightItems.size - 1).coerceAtLeast(0) * verticalSpacing
-              var yCursorRight = (height - totalRightHeight) / 2f
-              if (yCursorRight < 0f) yCursorRight = 0f
-
-             rightItems.forEach { (index, _) ->
-                 val p = placeables[index]
-                 // Position right labels at right edge of screen
-                 p.place(width - p.width, yCursorRight.toInt())
-                 yCursorRight += p.height + verticalSpacing
-             }
-         }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp)
+        )
     }
 }
 
@@ -2049,449 +1944,6 @@ fun BudgetMonthHeader(
     }
 }
 
-@Composable
-fun BudgetSummaryCard(
-    totalBudget: Long,
-    totalSpent: Long,
-    hasDedicatedBudget: Boolean = false,
-    onEditClick: () -> Unit = {}
-) {
-    val progress = if (totalBudget > 0) (totalSpent.toFloat() / totalBudget).coerceIn(0f, 1f) else 0f
-    val remaining = totalBudget - totalSpent
-    val isOverBudget = totalSpent > totalBudget
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onEditClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isOverBudget) Color(0xFFFFF3F3) else Color(0xFFF0FFF4)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Total Budget",
-                            fontSize = 14.sp,
-                            color = TextSecondary
-                        )
-                        if (hasDedicatedBudget) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "✓",
-                                fontSize = 12.sp,
-                                color = Primary
-                            )
-                        }
-                    }
-                    Text(
-                        text = formatCurrency(totalBudget),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    if (!hasDedicatedBudget && totalBudget > 0) {
-                        Text(
-                            text = "(sum of categories)",
-                            fontSize = 11.sp,
-                            color = TextSecondary.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = if (isOverBudget) "Over Budget" else "Remaining",
-                        fontSize = 14.sp,
-                        color = if (isOverBudget) Expense else Income
-                    )
-                    Text(
-                        text = formatCurrency(kotlin.math.abs(remaining)),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isOverBudget) Expense else Income
-                    )
-                    Text(
-                        text = "Tap to edit",
-                        fontSize = 11.sp,
-                        color = Primary.copy(alpha = 0.7f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Progress Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFFE0E0E0))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (isOverBudget) Expense else Primary)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "Spent ${formatCurrency(totalSpent)} of ${formatCurrency(totalBudget)} (${(progress * 100).toInt()}%)",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-        }
-    }
-}
-
-@Composable
-fun BudgetListItem(
-    categoryId: String,
-    budgetAmount: Long,
-    spentAmount: Long,
-    onClick: () -> Unit
-) {
-    val category = getCategoryById(categoryId)
-    val progress = if (budgetAmount > 0) (spentAmount.toFloat() / budgetAmount).coerceIn(0f, 1f) else 0f
-    val isOverBudget = spentAmount > budgetAmount
-    val categoryColor = category.color
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Category Icon
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(categoryColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = category.iconResId),
-                    contentDescription = category.name,
-                    tint = categoryColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = category.name,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "${formatCurrency(spentAmount)} / ${formatCurrency(budgetAmount)}",
-                        fontSize = 13.sp,
-                        color = if (isOverBudget) Expense else TextSecondary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Progress Bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFFE8E8E8))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (isOverBudget) Expense else categoryColor)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun UnbudgetedListItem(
-    categoryId: String,
-    spentAmount: Long,
-    onSetBudget: () -> Unit
-) {
-    val category = getCategoryById(categoryId)
-    val categoryColor = category.color
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onSetBudget() },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE0E0E0)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Category Icon
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(categoryColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = category.iconResId),
-                    contentDescription = category.name,
-                    tint = categoryColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = category.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary
-                )
-                Text(
-                    text = "Spent ${formatCurrency(spentAmount)}",
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-            }
-
-            // Set Budget Button
-            TextButton(
-                onClick = onSetBudget,
-                colors = ButtonDefaults.textButtonColors(contentColor = Primary)
-            ) {
-                Text(
-                    text = "Set Budget",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
-// ============== CATEGORY PICKER FOR BUDGET ==============
-
-@Composable
-fun NewBudgetDialog(
-    monthName: String,
-    budgetedCategoryIds: Set<String> = emptySet(), // Categories that already have budgets
-    hasTotalBudget: Boolean = false, // Whether total budget is already set
-    onDismiss: () -> Unit,
-    onCategorySelected: (categoryId: String) -> Unit
-) {
-    // Get all expense categories (excluding income and system categories)
-    val expenseCategories = remember {
-        allCategories.values.filter {
-            // Exclude income categories
-            it.id != "salary" && it.id != "bonus" && it.id != "investment_return" &&
-            it.id != "other_income" && it.id != "profit" && it.id != "debt_collect" &&
-            it.id != "subsidy" && it.id != "investment_income" && it.id != "business" &&
-            // Exclude system categories
-            it.id != "undefined" && it.id != "general" &&
-            it.id != "balance_adjustment" && it.id != "other_expense" && it.id != "other" &&
-            it.id != "action_more"
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(
-                    text = "Select Category",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "for $monthName",
-                    fontSize = 14.sp,
-                    color = TextSecondary
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // Total Budget Option at top
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onCategorySelected(com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY)
-                            onDismiss()
-                        },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (hasTotalBudget) Income.copy(alpha = 0.1f) else Primary.copy(alpha = 0.1f)
-                    ),
-                    border = BorderStroke(1.dp, if (hasTotalBudget) Income.copy(alpha = 0.3f) else Primary.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(if (hasTotalBudget) Income.copy(alpha = 0.2f) else Primary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "∑",
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (hasTotalBudget) Income else Primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Total Budget",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = if (hasTotalBudget) "Edit total budget" else "Set budget for all expenses",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                        }
-                        if (hasTotalBudget) {
-                            Text(
-                                text = "Edit",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Income
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Or select a category:",
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Category Grid
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(expenseCategories.size) { index ->
-                        val category = expenseCategories[index]
-                        val hasBudget = category.id in budgetedCategoryIds
-
-                        Box {
-                            CategoryItemView(
-                                category = CategoryItem(
-                                    id = category.id,
-                                    name = category.name,
-                                    iconResId = category.iconResId,
-                                    iconEmoji = category.emoji,
-                                    color = if (hasBudget) Income else category.color
-                                ),
-                                isSelected = hasBudget,
-                                themeColor = if (hasBudget) Income else Expense,
-                                onClick = {
-                                    onCategorySelected(category.id)
-                                    onDismiss()
-                                }
-                            )
-                            // Show checkmark for budgeted categories
-                            if (hasBudget) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 4.dp, y = (-4).dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(Income),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "✓",
-                                        fontSize = 10.sp,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(20.dp)
-    )
-}
 
 // ============== HELPER FUNCTIONS ==============
 
@@ -2499,4 +1951,4 @@ fun formatCurrency(amount: Long): String {
     val formatter = DecimalFormat("#,###")
     return "${formatter.format(amount)}đ"
 }
-
+}
