@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,13 +28,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.compose_demo.*
@@ -43,7 +40,7 @@ import java.text.DecimalFormat
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BudgetScreen(
-    categoryId: String,
+    @Suppress("UNUSED_PARAMETER") categoryId: String,
     categoryName: String,
     categoryColor: Color,
     categoryIconResId: Int,
@@ -58,21 +55,12 @@ fun BudgetScreen(
     // Determine if we're in edit mode
     val isEditMode = existingBudget != null && existingBudget > 0
 
-    // Initialize with existing budget if in edit mode - key on existingBudget to update when it loads
-    var budgetText by remember(existingBudget) { mutableStateOf(if (isEditMode) existingBudget.toString() else "0") }
+    // Initialize with existing budget if in edit mode
+    var budgetText by remember { mutableStateOf(if (isEditMode) existingBudget.toString() else "0") }
     var isBudgetFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     val maxSpending = monthlySpendingData.maxOfOrNull { it.second } ?: 1L
-
-    // Calculate average (excluding months with 0 spending)
-    val nonZeroMonths = monthlySpendingData.filter { it.second > 0 }
-    val averageSpending = if (nonZeroMonths.isNotEmpty()) nonZeroMonths.sumOf { it.second } / nonZeroMonths.size else 0L
-
-    // For dashed line, use average (or max if no spending)
-    val dashLineValue = if (averageSpending > 0) averageSpending else maxSpending
-    // For bar height calculation, use the larger of dashLineValue or maxSpending
-    val chartMaxValue = maxOf(dashLineValue, maxSpending)
 
     Scaffold(
         topBar = {
@@ -335,19 +323,14 @@ fun BudgetScreen(
                             .height(totalHeight)
                             .padding(horizontal = 8.dp)
                     ) {
-                        // Dashed Line (Background Layer) - represents average spending
-                        if (chartMaxValue > 0 && dashLineValue > 0) {
-                            // Calculate dashed line position based on dashLineValue relative to chartMaxValue
-                            val dashLineRatio = dashLineValue.toFloat() / chartMaxValue
-                            val dashLineBarHeight = maxBarHeight * dashLineRatio
-
+                        // Dashed Line (Background Layer)
+                        if (maxSpending > 0) {
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .fillMaxHeight()
                             ) {
-                                // Position dashed line at the level corresponding to dashLineValue
-                                val yPos = (totalHeight - labelAreaHeight - dashLineBarHeight).toPx()
+                                val yPos = (tooltipAreaHeight).toPx()
                                 drawLine(
                                     color = Expense.copy(alpha = 0.6f),
                                     start = Offset(0f, yPos),
@@ -357,17 +340,16 @@ fun BudgetScreen(
                                 )
                             }
 
-                            // Average Spending Badge - positioned above the dashed line
+                            // Max Spending Badge
                             Box(
                                 modifier = Modifier
-                                    .padding(start = 4.dp)
-                                    .offset(y = (totalHeight - labelAreaHeight - dashLineBarHeight - 36.dp))
+                                    .padding(start = 4.dp, top = 16.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Expense)
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = formatBudgetCompact(dashLineValue),
+                                    text = formatBudgetCompact(maxSpending),
                                     fontSize = 12.sp,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
@@ -386,7 +368,7 @@ fun BudgetScreen(
                             monthlySpendingData.forEachIndexed { index, (label, amount) ->
                                 val isSelected = selectedBarIndex == index
                                 val hasSpending = amount > 0
-                                val barPercent = if (chartMaxValue > 0) amount.toFloat() / chartMaxValue else 0f
+                                val barPercent = if (maxSpending > 0) amount.toFloat() / maxSpending else 0f
                                 val barHeight = maxBarHeight * barPercent
 
                                 Column(
@@ -470,38 +452,9 @@ fun BudgetScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Annotation text for Average dashed line - fixed 6 months
-                    val averageText = "Average of the last 6 months with spending"
-                    val annotatedText = buildAnnotatedString {
-                        withStyle(style = SpanStyle(color = Expense)) {
-                            append("- - ")
-                        }
-                        withStyle(style = SpanStyle(color = TextSecondary)) {
-                            append(averageText)
-                        }
-                    }
-
+                    // Trend text
                     Text(
-                        text = annotatedText,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Trend text - different for Total Budget vs category budget
-                    val isTotalBudget = categoryId == com.chulo.kaching.data.Budget.TOTAL_BUDGET_CATEGORY
-                    Text(
-                        text = if (isTotalBudget) {
-                            "Spending trend over the last 6 months"
-                        } else {
-                            "Spending trend for $categoryName over the last 6 months"
-                        },
+                        text = "Spending trend for $categoryName over the last 6 months",
                         fontSize = 13.sp,
                         color = TextPrimary,
                         textAlign = TextAlign.Center,
