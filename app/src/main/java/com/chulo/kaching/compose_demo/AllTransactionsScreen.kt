@@ -70,7 +70,8 @@ fun AllTransactionsScreen(
     onBack: () -> Unit,
     onTransactionClick: (TransactionDisplay) -> Unit = {},
     onTransactionDelete: (TransactionDisplay) -> Unit = {},
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    onCalendarClick: () -> Unit = {}
 ) {
     // === STATE ===
     val scope = rememberCoroutineScope()
@@ -286,12 +287,12 @@ fun AllTransactionsScreen(
                     }
                 },
                 actions = {
-                    // Calendar View Toggle
-                    IconButton(onClick = { isCalendarView = !isCalendarView }) {
+                    // Navigate to Calendar Screen
+                    IconButton(onClick = onCalendarClick) {
                         Icon(
-                            imageVector = if (isCalendarView) Icons.Default.ViewList else Icons.Default.DateRange,
-                            contentDescription = if (isCalendarView) "List View" else "Calendar View",
-                            tint = if (isCalendarView) PrimaryGreen else TextPrimary
+                            imageVector = Icons.Default.DateRange,
+                            contentDescription = "Calendar View",
+                            tint = TextPrimary
                         )
                     }
                     // Filter (only show in list mode)

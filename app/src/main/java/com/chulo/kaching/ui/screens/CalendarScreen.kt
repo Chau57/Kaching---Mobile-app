@@ -1,7 +1,9 @@
 package com.chulo.kaching.ui.screens
 
 import android.content.Intent
+import androidx.compose.ui.graphics.Brush
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,13 +119,20 @@ fun CalendarScreen(
         selectedDayTransactions.filter { !it.isExpense }.sumOf { it.amount }
     }
 
-    // Light purple color for selected day
-    val SelectedDayColor = Color(0xFFE1BEE7)
+    // Green tone for selected day
+    val SelectedDayColor = Color(0xFFC8E6C9) // Light Green
 
     // Specific colors for Calendar Summary based on design
-    val SummaryIncomeColor = Color(0xFF007AFF) // Blue
-    val SummaryExpenseColor = TextPrimary      // Black/Dark
-    val SummaryBalanceColor = Color(0xFFFF3B30) // Orange/Red
+    val IncomeColor = Color(0xFF43A047) // Green 600
+    val ExpenseColor = Color(0xFFE53935) // Red 600
+    
+    // Distinct colors for Difference (Balance)
+    val DifferencePositiveColor = Color(0xFF0288D1) // Light Blue 700
+    val DifferenceNegativeColor = Color(0xFFE64A19) // Deep Orange 600
+
+    val SummaryIncomeColor = IncomeColor
+    val SummaryExpenseColor = ExpenseColor 
+    val SummaryBalanceColor = if (monthlyDifference >= 0) DifferencePositiveColor else DifferenceNegativeColor
 
     val months = listOf("January", "February", "March", "April", "May", "June",
                         "July", "August", "September", "October", "November", "December")
@@ -160,147 +169,168 @@ fun CalendarScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(bottom = 80.dp)
         ) {
-            // Month Navigation
+            // Month Navigation and Summary Section
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = BackgroundCard),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color(0xFFE8F5E9), // Light Green start
+                                        Color(0xFFC8E6C9)  // Slightly darker Green end
+                                    )
+                                ),
+                                shape = RoundedCornerShape(20.dp)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color(0xFF4CAF50).copy(alpha = 0.2f), // Green border
+                                shape = RoundedCornerShape(20.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // Month Navigation
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = {
+                                    if (selectedMonth == 0) {
+                                        selectedMonth = 11
+                                        selectedYear--
+                                    } else {
+                                        selectedMonth--
+                                    }
+                                    selectedDay = null
+                                }) {
+                                    Icon(
+                                        Icons.Default.ChevronLeft,
+                                        contentDescription = "Previous Month",
+                                        tint = Color(0xFF2E7D32) // Dark Green
+                                    )
+                                }
+
+                                Text(
+                                    text = "${months[selectedMonth]} $selectedYear",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+
+                                IconButton(onClick = {
+                                    if (selectedMonth == 11) {
+                                        selectedMonth = 0
+                                        selectedYear++
+                                    } else {
+                                        selectedMonth++
+                                    }
+                                    selectedDay = null
+                                }) {
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = "Next Month",
+                                        tint = Color(0xFF2E7D32) // Dark Green
+                                    )
+                                }
+                            }
+
+                            // Monthly Summary (Income, Expense, Balance)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                // Total Income
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Income",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = formatCurrency(monthlyTotalIncome),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SummaryIncomeColor
+                                    )
+                                }
+
+                                // Total Expense
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Expense",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = formatCurrency(monthlyTotalExpense),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SummaryExpenseColor
+                                    )
+                                }
+
+                                // Balance
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Balance",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = formatCurrency(monthlyDifference),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SummaryBalanceColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Calendar Grid Container
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, Color(0xFFF0F0F0))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        // Monthly Summary: Total Income, Total Expense, Difference
-                        // Placed at the top as per design intent (though typical calendar has nav first, the design snippet suggests summary is prominent)
-                        // Actually, looking at the layout, nav is usually inside or above. The provided code had nav then summary. I will keep nav then summary but style summary better.
-                        
-                        // Month/Year Header
-                        // Wait, looking at the image "Total thu" is ABOVE the calendar.
-                        
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = {
-                                if (selectedMonth == 0) {
-                                    selectedMonth = 11
-                                    selectedYear--
-                                } else {
-                                    selectedMonth--
-                                }
-                                selectedDay = null
-                            }) {
-                                Icon(
-                                    Icons.Default.ChevronLeft,
-                                    contentDescription = "Previous Month",
-                                    tint = Primary
-                                )
-                            }
-
-                            Text(
-                                text = "${months[selectedMonth]} $selectedYear",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-
-                            IconButton(onClick = {
-                                if (selectedMonth == 11) {
-                                    selectedMonth = 0
-                                    selectedYear++
-                                } else {
-                                    selectedMonth++
-                                }
-                                selectedDay = null
-                            }) {
-                                Icon(
-                                    Icons.Default.ChevronRight,
-                                    contentDescription = "Next Month",
-                                    tint = Primary
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Monthly Summary Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween // Spread them out
-                        ) {
-                            // Total Income
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Total Income",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = formatCurrency(monthlyTotalIncome),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SummaryIncomeColor 
-                                )
-                            }
-
-                            // Total Expense
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Total Expense",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = formatCurrency(monthlyTotalExpense),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SummaryExpenseColor
-                                )
-                            }
-
-                            // Difference
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Difference",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = formatCurrency(monthlyDifference), // Show sign
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
                         // Weekday headers
-                        // In design, these seem to have a light background bar?
-                        // "T2 T3 T4..." with a light gray bg.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFF5F6FA), RoundedCornerShape(8.dp)) // Light background for header
-                                .padding(vertical = 8.dp),
+                                .padding(bottom = 12.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { day ->
                                 Text(
                                     text = day,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextSecondary.copy(alpha = 0.6f),
+                                    color = TextSecondary,
                                     modifier = Modifier.weight(1f),
                                     textAlign = TextAlign.Center
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
 
                         // Calendar Grid
                         CalendarGrid(
@@ -310,96 +340,54 @@ fun CalendarScreen(
                             spendingByDay = spendingByDay,
                             incomeByDay = incomeByDay,
                             selectedDayColor = SelectedDayColor,
+                            incomeColor = IncomeColor,
+                            expenseColor = ExpenseColor,
                             onDaySelected = { day -> selectedDay = day }
                         )
                     }
                 }
             }
 
-            // Selected Day Summary
-            if (selectedDay != null) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SelectedDayColor.copy(alpha = 0.3f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
+            // Transaction list for selected day
+            if (selectedDayTransactions.isNotEmpty()) {
+                    item {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(vertical = 12.dp)
                         ) {
+                            Text(
+                                text = "Transactions on ${months[selectedMonth]} $selectedDay",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            
+                            // Short summary line
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Day $selectedDay Summary",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "${selectedDayTransactions.size} transactions",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                // Income
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (selectedDayIncome > 0) {
                                     Text(
-                                        text = "Income",
-                                        fontSize = 12.sp,
-                                        color = Income
-                                    )
-                                    Text(
-                                        text = formatCurrency(selectedDayIncome),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SummaryIncomeColor // Use blue for consistency with header? Or Green? Summary used blue.
-                                        // Let's stick to the cell colors for day details?
-                                        // Actually, let's keep it consistence with header for "Summary" sections.
+                                        text = "Income: ${formatCurrency(selectedDayIncome)}",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = IncomeColor
                                     )
                                 }
-
-                                // Expense
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                
+                                if (selectedDayTotal > 0) {
                                     Text(
-                                        text = "Expense",
-                                        fontSize = 12.sp,
-                                        color = TextSecondary
-                                    )
-                                    Text(
-                                        text = formatCurrency(selectedDayTotal),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SummaryExpenseColor
+                                        text = "Expense: ${formatCurrency(selectedDayTotal)}",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = ExpenseColor
                                     )
                                 }
                             }
                         }
-                    }
-                }
-
-                // Transaction list for selected day
-                if (selectedDayTransactions.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "Transactions on ${months[selectedMonth]} $selectedDay",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
                     }
 
                     items(selectedDayTransactions) { transaction ->
@@ -445,7 +433,7 @@ fun CalendarScreen(
                         }
                     }
                 }
-            }
+
 
             item {
                 Spacer(modifier = Modifier.height(80.dp))
@@ -453,6 +441,7 @@ fun CalendarScreen(
         }
     }
 }
+
 
 @Composable
 private fun CalendarGrid(
@@ -462,6 +451,8 @@ private fun CalendarGrid(
     spendingByDay: Map<Int, Long>,
     incomeByDay: Map<Int, Long>,
     selectedDayColor: Color,
+    incomeColor: Color = Color(0xFF43A047), // Default Green
+    expenseColor: Color = Color(0xFFE53935), // Default Red
     onDaySelected: (Int) -> Unit
 ) {
     val calendar = Calendar.getInstance().apply {
@@ -510,14 +501,17 @@ private fun CalendarGrid(
                         val income = incomeByDay[day] ?: 0L
                         val hasSpending = spending > 0
                         val hasIncome = income > 0
+                        
+                        // Use passed colors
+
 
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .aspectRatio(1f) // Square cells as per design
+                                .aspectRatio(1f) // Square cells
                                 .border(
-                                    width = 0.5.dp, // Thinner border
-                                    color = Color(0xFFEEEEEE) // Very light border
+                                    width = 0.5.dp, 
+                                    color = Color(0xFFEEEEEE) 
                                 )
                                 .background(
                                     when {
@@ -527,54 +521,55 @@ private fun CalendarGrid(
                                 )
                                 .clickable { onDaySelected(day) }
                         ) {
-                            // Date number: Top Left, Black, Bold
+                            // Date number: Top Left
                             Text(
                                 text = day.toString(),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isToday) incomeColor else TextPrimary,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(start = 4.dp, top = 2.dp)
                             )
-
-                            // Red dot: Top Right, only for current day
+                            
+                            // Current Day Dot: Top Right (User request)
                             if (isToday) {
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
+                                        .align(Alignment.TopEnd) // Align Right
                                         .padding(end = 4.dp, top = 4.dp)
-                                        .size(8.dp)
+                                        .size(6.dp) // Bigger dot
                                         .clip(CircleShape)
-                                        .background(Color.Red)
+                                        .background(incomeColor)
                                 )
                             }
 
-                            // Income and Expense amounts: Bottom Right, fixed position
-                            Text(
-                                text = buildAnnotatedString {
-                                    if (hasIncome) {
-                                        withStyle(SpanStyle(color = Income)) {
-                                            append(formatSimplified(income))
-                                        }
-                                    }
-                                    if (hasIncome && hasSpending) {
-                                        append("\n")
-                                    }
-                                    if (hasSpending) {
-                                        withStyle(SpanStyle(color = Expense)) {
-                                            append(formatSimplified(spending))
-                                        }
-                                    }
-                                },
-                                fontSize = 9.sp,
-                                lineHeight = 9.sp, // Tighter line height
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.End,
+                            // Income and Expense amounts: Bottom Right (User request)
+                            Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 2.dp, bottom = 2.dp)
-                            )
+                                    .padding(end = 4.dp, bottom = 4.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                if (hasIncome) {
+                                    Text(
+                                        text = formatSimplified(income),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = incomeColor,
+                                        lineHeight = 10.sp
+                                    )
+                                }
+                                if (hasSpending) {
+                                    Text(
+                                        text = formatSimplified(spending),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = expenseColor,
+                                        lineHeight = 10.sp
+                                    )
+                                }
+                            }
                         }
                     } else {
                         // Empty cell
@@ -615,4 +610,3 @@ private fun Transaction.toCalendarDashboardTransaction(isNew: Boolean = false): 
         isNew = isNew
     )
 }
-
