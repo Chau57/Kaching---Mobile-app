@@ -163,7 +163,14 @@ fun MainScreen(onLogout: () -> Unit = {}) {
                         }
                         context.startActivity(intent)
                     },
-                    showBackButton = false
+                    showBackButton = false,
+                    onCalendarClick = { navController.navigate("calendar") }
+                )
+            }
+
+            composable("calendar") {
+                CalendarScreen(
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -355,7 +362,8 @@ class CustomBottomShape(val density: Density, val holeSizePx: Float) : androidx.
 fun AllTransactionsScreenWrapper(
     onBack: () -> Unit,
     onTransactionClick: (DashboardTransaction) -> Unit,
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    onCalendarClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KachingApplication
@@ -418,7 +426,8 @@ fun AllTransactionsScreenWrapper(
                      android.widget.Toast.makeText(context, "Transaction deleted", android.widget.Toast.LENGTH_SHORT).show()
                  }
              }
-        }
+        },
+        onCalendarClick = onCalendarClick
     )
 }
 
