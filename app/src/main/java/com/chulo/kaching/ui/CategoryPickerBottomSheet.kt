@@ -4,17 +4,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import com.chulo.kaching.adapters.CategoryGridAdapter
-import com.chulo.kaching.data.AppDatabase
-import com.chulo.kaching.data.CustomCategory
 import com.chulo.kaching.databinding.FragmentCategoryPickerBinding
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Category Picker BottomSheet.
@@ -26,7 +19,6 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
     
     private var onCategorySelected: ((CategoryGridAdapter.Category) -> Unit)? = null
-    private var onAddCustomClick: (() -> Unit)? = null
     
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,43 +37,17 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
     }
     
     private fun loadCategories() {
-        val isExpense = arguments?.getBoolean(ARG_IS_EXPENSE, true) ?: true
-        
-        lifecycleScope.launch {
-            // Load custom categories from Room
-            val customCategories = withContext(Dispatchers.IO) {
-                try {
-                    val db = AppDatabase.getDatabase(requireContext())
-                    if (isExpense) {
-                        db.customCategoryDao().getExpenseCategories().first()
-                    } else {
-                        db.customCategoryDao().getIncomeCategories().first()
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("CategoryPicker", "Failed to load custom categories", e)
-                    emptyList()
-                }
-            }
-            
-            setupRecyclerView(isExpense, customCategories)
-        }
+        // Load default categories only
+        setupRecyclerView(arguments?.getBoolean(ARG_IS_EXPENSE, true) ?: true)
     }
     
-    private fun setupRecyclerView(isExpense: Boolean, customCategories: List<CustomCategory>) {
-        // Group custom categories by parentGroup
-        val dailyCustom = customCategories.filter { it.parentGroup == "daily" }
-        val incidentalCustom = customCategories.filter { it.parentGroup == "incidental" }
-        val fixedCustom = customCategories.filter { it.parentGroup == "fixed" }
-        val investmentCustom = customCategories.filter { it.parentGroup == "investment" }
-        val incomeCustom = customCategories.filter { it.parentGroup == null } // Income categories have no parentGroup
-        
-        // Build Grouped Data
+    private fun setupRecyclerView(isExpense: Boolean) {
+        // Use default categories only
         val items = mutableListOf<CategoryGridAdapter.ListItem>()
         
         if (isExpense) {
             // Group 1: Daily Expenses - Orange
-            val dailyCategories = listOf("supermarket", "dining", "transport").map { getCategory(it) } +
-                dailyCustom.map { it.toAdapterCategory() }
+            val dailyCategories = listOf("supermarket", "dining", "transport").map { getCategory(it) }
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Daily Expenses", 
                 android.graphics.Color.parseColor("#FFF3E0"),
@@ -89,8 +55,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             ))
             
             // Group 2: Incidental Expenses - Yellow
-            val incidentalCategories = listOf("shopping", "entertainment", "beauty", "health", "charity").map { getCategory(it) } +
-                incidentalCustom.map { it.toAdapterCategory() }
+            val incidentalCategories = listOf("shopping", "entertainment", "beauty", "health", "charity").map { getCategory(it) }
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Incidental Expenses", 
                 android.graphics.Color.parseColor("#FFFDE7"),
@@ -98,8 +63,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             ))
             
             // Group 3: Fixed Expenses - Light Blue
-            val fixedCategories = listOf("bills", "housing", "family").map { getCategory(it) } +
-                fixedCustom.map { it.toAdapterCategory() }
+            val fixedCategories = listOf("bills", "housing", "family").map { getCategory(it) }
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Fixed Expenses", 
                 android.graphics.Color.parseColor("#E3F2FD"),
@@ -107,8 +71,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             ))
             
             // Group 4: Investment - Green
-            val investCategories = listOf("invest", "study").map { getCategory(it) } +
-                investmentCustom.map { it.toAdapterCategory() }
+            val investCategories = listOf("invest", "study").map { getCategory(it) }
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Investment", 
                 android.graphics.Color.parseColor("#E8F5E9"),
@@ -117,8 +80,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
             
         } else {
             // INCOME CATEGORIES
-            val incomeCategories = listOf("debt_collect", "business", "profit", "bonus", "subsidy", "salary", "investment_income").map { getCategory(it) } +
-                incomeCustom.map { it.toAdapterCategory() }
+            val incomeCategories = listOf("debt_collect", "business", "profit", "bonus", "subsidy", "salary", "investment_income").map { getCategory(it) }
             items.add(CategoryGridAdapter.ListItem.Section(
                 "Income Sources", 
                 android.graphics.Color.parseColor("#E8F5E9"),
@@ -145,25 +107,12 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
         }
     }
     
-    private fun CustomCategory.toAdapterCategory(): CategoryGridAdapter.Category {
-        return CategoryGridAdapter.Category(
-            id = this.id,
-            name = this.name,
-            emoji = this.iconEmoji ?: "📁"
-        )
-    }
-    
     private fun getCategory(id: String): CategoryGridAdapter.Category {
         return CategoryGridAdapter.DEFAULT_CATEGORIES.find { it.id == id } 
             ?: CategoryGridAdapter.Category(id, "Other", "❓")
     }
     
     private fun setupClickListeners() {
-        binding.btnAddCustom.setOnClickListener {
-            onAddCustomClick?.invoke()
-            dismiss()
-        }
-        
         binding.btnClose.setOnClickListener {
             dismiss()
         }
@@ -173,9 +122,7 @@ class CategoryPickerBottomSheet : BottomSheetDialogFragment() {
         onCategorySelected = listener
     }
 
-    fun setOnAddCustomClickListener(listener: () -> Unit) {
-        onAddCustomClick = listener
-    }
+
     
     override fun onDestroyView() {
         super.onDestroyView()

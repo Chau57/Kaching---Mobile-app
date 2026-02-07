@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chulo.kaching.ui.AddExpenseActivity
@@ -268,7 +271,7 @@ fun CalendarScreen(
                                     text = formatCurrency(monthlyDifference), // Show sign
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = SummaryBalanceColor
+                                    color = Color.Black
                                 )
                             }
                         }
@@ -356,7 +359,7 @@ fun CalendarScreen(
                                     Text(
                                         text = "Income",
                                         fontSize = 12.sp,
-                                        color = TextSecondary
+                                        color = Income
                                     )
                                     Text(
                                         text = formatCurrency(selectedDayIncome),
@@ -548,29 +551,30 @@ private fun CalendarGrid(
                             }
 
                             // Income and Expense amounts: Bottom Right, fixed position
-                            Column(
+                            Text(
+                                text = buildAnnotatedString {
+                                    if (hasIncome) {
+                                        withStyle(SpanStyle(color = Income)) {
+                                            append(formatSimplified(income))
+                                        }
+                                    }
+                                    if (hasIncome && hasSpending) {
+                                        append("\n")
+                                    }
+                                    if (hasSpending) {
+                                        withStyle(SpanStyle(color = Expense)) {
+                                            append(formatSimplified(spending))
+                                        }
+                                    }
+                                },
+                                fontSize = 9.sp,
+                                lineHeight = 9.sp, // Tighter line height
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 2.dp, bottom = 2.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                // Income (Green) - Always reserve space
-                                Text(
-                                    text = if (hasIncome) formatSimplified(income) else "",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Income, // Green
-                                    maxLines = 1
-                                )
-                                // Expense (Red) - Always reserve space
-                                Text(
-                                    text = if (hasSpending) formatSimplified(spending) else "",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Expense, // Red
-                                    maxLines = 1
-                                )
-                            }
+                                    .padding(end = 2.dp, bottom = 2.dp)
+                            )
                         }
                     } else {
                         // Empty cell

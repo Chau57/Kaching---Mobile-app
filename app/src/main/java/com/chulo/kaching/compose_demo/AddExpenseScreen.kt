@@ -484,10 +484,9 @@ fun AddExpenseScreen(
                             // AI Classify (Auto Label + Manual Button)
                             if (isAIEnabled) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                   Text("Auto", fontSize = 12.sp, color = TextSecondary)
-                                   Spacer(Modifier.width(4.dp))
+
                                    
-                                    IconButton(
+                                    OutlinedButton(
                                         onClick = {
                                             if (note.isBlank()) {
                                                 android.widget.Toast.makeText(context, "Please enter a note to classify", android.widget.Toast.LENGTH_SHORT).show()
@@ -495,13 +494,20 @@ fun AddExpenseScreen(
                                                 onRequestClassifyNow(note)
                                             }
                                         },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.height(28.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        border = BorderStroke(1.dp, themeColor.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.Transparent,
+                                            contentColor = themeColor
+                                        )
                                     ) {
+                                        Text("Auto", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(Modifier.width(6.dp))
                                         Icon(
                                             Icons.Outlined.AutoAwesome,
                                             contentDescription = "AI Classify",
-                                            tint = themeColor,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }

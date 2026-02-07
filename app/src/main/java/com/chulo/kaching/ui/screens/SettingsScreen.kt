@@ -76,8 +76,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
     // Edit Profile Dialog State
     var showEditProfileDialog by remember { mutableStateOf(false) }
     
-    // Manage Categories Screen State
-    var showManageCategories by remember { mutableStateOf(false) }
+
 
     // Google Account Linking State
     val isGoogleLinked by UserPreferences.isGoogleLinked.collectAsState()
@@ -168,13 +167,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
         UserPreferences.init(context)
     }
 
-    // Show ManageCategoriesScreen if active
-    if (showManageCategories) {
-        ManageCategoriesScreen(
-            onBack = { showManageCategories = false }
-        )
-        return
-    }
+
     
     Column(
         modifier = Modifier
@@ -537,15 +530,7 @@ fun SettingsScreen(onLogout: () -> Unit = {}) {
                 )
                 HorizontalDivider(color = Color.Gray.copy(alpha = 0.1f))
                 
-                SettingsItem(
-                    icon = Icons.Outlined.Category,
-                    title = "Manage Categories",
-                    subtitle = "View and delete custom categories",
-                    onClick = {
-                        showManageCategories = true
-                    }
-                )
-                HorizontalDivider(color = Color.Gray.copy(alpha = 0.1f))
+
                 
                 SettingsItem(
                     icon = Icons.Outlined.Language,
