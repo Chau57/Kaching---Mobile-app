@@ -1,6 +1,7 @@
 package com.chulo.kaching.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,12 +11,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,46 +42,112 @@ fun PendingTransactionsScreen(
     pendingTransactions: List<PendingTransaction>,
     onApprove: (PendingTransaction) -> Unit,
     onReject: (PendingTransaction) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEdit: (PendingTransaction) -> Unit,
+    onRejectAll: () -> Unit
 ) {
     Scaffold(
-        containerColor = Color(0xFFF5F5F5), // Light grey background
+        containerColor = BackgroundGray100, // Light grey background
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Pending Transactions",
-                            fontWeight = FontWeight.Bold
+            // Custom Subtle Green Gradient Header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Primary.copy(alpha = 0.1f), Primary.copy(alpha = 0.05f))
                         )
-                        if (pendingTransactions.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Badge(
-                                containerColor = Primary,
-                                contentColor = Color.White
+                    )
+                    .statusBarsPadding()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = TextPrimary
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.width(16.dp))
+                    
+                    Text(
+                        text = "Pending Transactions",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    
+                    if (pendingTransactions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(Primary.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = pendingTransactions.size.toString(),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+                        
+                        // Subtle icon button for Clear All
+                        var showMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(
+                                onClick = { showMenu = true },
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Text(
-                                    text = pendingTransactions.size.toString(),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "More Options",
+                                    tint = TextSecondary
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { 
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = Error,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Clear All (${pendingTransactions.size})",
+                                                color = Error
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        showMenu = false
+                                        onRejectAll()
+                                    }
                                 )
                             }
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White,
-                    titleContentColor = TextPrimary
-                )
-            )
+                }
+            }
         }
     ) { paddingValues ->
         if (pendingTransactions.isEmpty()) {
@@ -169,7 +239,8 @@ fun PendingTransactionsScreen(
                     PendingTransactionItem(
                         transaction = transaction,
                         onApprove = { onApprove(transaction) },
-                        onReject = { onReject(transaction) }
+                        onReject = { onReject(transaction) },
+                        onClick = { onEdit(transaction) }
                     )
                 }
             }
@@ -181,7 +252,8 @@ fun PendingTransactionsScreen(
 private fun PendingTransactionItem(
     transaction: PendingTransaction,
     onApprove: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onClick: () -> Unit
 ) {
     val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
     val formattedAmount = formatter.format(transaction.amount)
@@ -192,10 +264,13 @@ private fun PendingTransactionItem(
     val dateText = dateFormatter.format(Date(transaction.timestamp))
     
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.3f))
     ) {
         Column(
             modifier = Modifier
@@ -212,24 +287,11 @@ private fun PendingTransactionItem(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Emoji icon
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (transaction.isExpense) 
-                                    Error.copy(alpha = 0.1f) 
-                                else 
-                                    Primary.copy(alpha = 0.1f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (transaction.isExpense) "💸" else "💰",
-                            fontSize = 24.sp
-                        )
-                    }
+                    // Simple Emoji (No Background)
+                    Text(
+                        text = if (transaction.isExpense) "💸" else "💰",
+                        fontSize = 28.sp
+                    )
                     
                     Spacer(modifier = Modifier.width(12.dp))
                     

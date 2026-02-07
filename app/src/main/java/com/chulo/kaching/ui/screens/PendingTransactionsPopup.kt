@@ -2,6 +2,7 @@ package com.chulo.kaching.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,9 @@ fun PendingTransactionsPopup(
     onApprove: (PendingTransaction) -> Unit,
     onReject: (PendingTransaction) -> Unit,
     onApproveAll: () -> Unit,
+    onRejectAll: () -> Unit,
+    onSeeDetails: () -> Unit,
+    onEdit: (PendingTransaction) -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -93,24 +97,27 @@ fun PendingTransactionsPopup(
                                 PendingTransactionCard(
                                     transaction = transaction,
                                     onApprove = { onApprove(transaction) },
-                                    onReject = { onReject(transaction) }
+                                    onReject = { onReject(transaction) },
+                                    onClick = { onEdit(transaction) }
                                 )
                             }
                         }
                         
-                        // Footer with Approve All button
-                        if (pendingTransactions.size > 1) {
-                            PendingTransactionsFooter(
-                                count = pendingTransactions.size,
-                                onApproveAll = onApproveAll
-                            )
-                        }
+                        // Footer with Approve All and See Details
+                        PendingTransactionsFooter(
+                            count = pendingTransactions.size,
+                            onApproveAll = onApproveAll,
+                            onRejectAll = onRejectAll,
+                            onSeeDetails = onSeeDetails
+                        )
                     }
                 }
             }
         }
     }
 }
+
+// ... Header and EmptyState composables ...
 
 @Composable
 private fun PendingTransactionsHeader(
@@ -122,7 +129,7 @@ private fun PendingTransactionsHeader(
             .fillMaxWidth()
             .background(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(Primary, PrimaryDark)
+                    colors = listOf(Primary.copy(alpha = 0.1f), Primary.copy(alpha = 0.05f))
                 )
             )
             .padding(20.dp)
@@ -137,13 +144,13 @@ private fun PendingTransactionsHeader(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f)),
+                        .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Notifications,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = Primary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -155,12 +162,12 @@ private fun PendingTransactionsHeader(
                         text = "Pending Transactions",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
                     Text(
                         text = "$count transaction${if (count > 1) "s" else ""} waiting for review",
                         fontSize = 14.sp,
-                        color = Color.White.copy(alpha = 0.8f)
+                        color = TextSecondary
                     )
                 }
             }
@@ -170,12 +177,12 @@ private fun PendingTransactionsHeader(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.2f))
+                    .background(Color.White)
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close",
-                    tint = Color.White
+                    tint = TextPrimary
                 )
             }
         }
@@ -219,7 +226,8 @@ private fun EmptyPendingState() {
 private fun PendingTransactionCard(
     transaction: PendingTransaction,
     onApprove: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onClick: () -> Unit
 ) {
     val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
     val formattedAmount = formatter.format(transaction.amount)
@@ -227,10 +235,13 @@ private fun PendingTransactionCard(
     val amountColor = if (transaction.isExpense) Error else Primary
     
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor =  BackgroundGray100),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.3f))
     ) {
         Column(
             modifier = Modifier
@@ -244,23 +255,11 @@ private fun PendingTransactionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (transaction.isExpense) 
-                                    Error.copy(alpha = 0.1f) 
-                                else 
-                                    Primary.copy(alpha = 0.1f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (transaction.isExpense) "💸" else "💰",
-                            fontSize = 22.sp
-                        )
-                    }
+                    // Simple Emoji (No Background)
+                    Text(
+                        text = if (transaction.isExpense) "💸" else "💰",
+                        fontSize = 28.sp
+                    )
                     
                     Spacer(modifier = Modifier.width(12.dp))
                     
@@ -353,7 +352,9 @@ private fun PendingTransactionCard(
 @Composable
 private fun PendingTransactionsFooter(
     count: Int,
-    onApproveAll: () -> Unit
+    onApproveAll: () -> Unit,
+    onRejectAll: () -> Unit,
+    onSeeDetails: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -366,26 +367,74 @@ private fun PendingTransactionsFooter(
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Button(
-                onClick = onApproveAll,
+            if (count > 1) {
+                // Reject All Button
+                OutlinedButton(
+                    onClick = onRejectAll,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Error
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Error.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Decline All ($count)",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Approve All Button
+                Button(
+                    onClick = onApproveAll,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Accept All ($count)",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            
+            // See Details Button
+            TextButton(
+                onClick = onSeeDetails,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Primary
-                )
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Accept All ($count)",
+                    text = "See Details",
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
                 )
             }
         }

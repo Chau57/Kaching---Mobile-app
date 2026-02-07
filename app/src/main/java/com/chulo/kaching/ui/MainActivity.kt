@@ -45,23 +45,25 @@ class MainActivity : AppCompatActivity() {
     private fun checkPendingTransactions() {
         lifecycleScope.launch {
             val app = application as KachingApplication
+            
+            // Only show if not already shown this session
+            if (app.isPendingPopupShownThisSession) return@launch
+            
             val count = app.pendingRepository.getPendingCount()
             
             if (count > 0) {
+                app.isPendingPopupShownThisSession = true
                 showPendingTransactionsDialog(count)
             }
         }
     }
     
     private fun showPendingTransactionsDialog(count: Int) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Pending Transactions")
-            .setMessage("You have $count new transaction(s) waiting for approval.")
-            .setPositiveButton("Review") { _, _ ->
-                startActivity(android.content.Intent(this, PendingTransactionsActivity::class.java))
-            }
-            .setNegativeButton("Later", null)
-            .show()
+        // Launch the transparent popup activity instead of a simple Alert Dialog
+        val intent = Intent(this, TransactionApprovalActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        startActivity(intent)
     }
     
     // Injected (or retrieved manually) repository

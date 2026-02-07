@@ -56,6 +56,25 @@ class PendingTransactionRepository(
     )
 
     /**
+     * Get a specific pending transaction by ID.
+     */
+    suspend fun getById(id: Int): PendingTransaction? = withContext(Dispatchers.IO) {
+        pendingDao.getById(id)
+    }
+
+    /**
+     * Delete a pending transaction by ID.
+     * Ensures the transaction belongs to the current user.
+     */
+    suspend fun deleteById(id: Int) = withContext(Dispatchers.IO) {
+        val userId = authRepository.currentUserId ?: return@withContext
+        val pending = pendingDao.getById(id)
+        if (pending != null && pending.userId == userId) {
+            pendingDao.delete(pending)
+        }
+    }
+
+    /**
      * Approve a pending transaction: move to main table and remove from pending.
      * Uses TransactionRepository to ensure proper sync to Supabase.
      */
@@ -77,6 +96,14 @@ class PendingTransactionRepository(
         if (pendingTransaction.userId == userId) {
             pendingDao.delete(pendingTransaction)
         }
+    }
+    
+    /**
+     * Reject ALL pending transactions for the current user.
+     */
+    suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        val userId = authRepository.currentUserId ?: return@withContext
+        pendingDao.deleteAllForUser(userId)
     }
     
     /**

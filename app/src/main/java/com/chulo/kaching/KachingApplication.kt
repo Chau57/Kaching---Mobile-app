@@ -56,6 +56,9 @@ class KachingApplication : Application() {
         com.chulo.kaching.data.PendingTransactionRepository(database.pendingTransactionDao(), repository, authRepository)
     }
 
+    /** Session flag to ensure pending popup only shows once per app startup */
+    var isPendingPopupShownThisSession = false
+
     override fun onCreate() {
         super.onCreate()
         instance = this

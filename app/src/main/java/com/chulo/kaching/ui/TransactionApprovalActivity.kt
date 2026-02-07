@@ -4,34 +4,23 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.chulo.kaching.KachingApplication
-import com.chulo.kaching.compose_demo.*
-import com.chulo.kaching.data.PendingTransaction
+import com.chulo.kaching.compose_demo.KachingComposeTheme
+import com.chulo.kaching.ui.screens.PendingTransactionsPopup
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
 
 /**
- * Dialog-style Activity for approving/rejecting a new transaction.
+ * Dialog-style Activity for approving/rejecting new transactions.
  * Shows as an overlay popup when a new transaction is detected.
+ * Uses PendingTransactionsPopup composable to show the list of pending items.
  */
 class TransactionApprovalActivity : ComponentActivity() {
     
@@ -53,43 +42,74 @@ class TransactionApprovalActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         )
         
-        // Get transaction data from intent
-        val idFromIntent = intent.getIntExtra(EXTRA_TRANSACTION_ID, -1)
-        val amount = intent.getLongExtra(EXTRA_AMOUNT, 0)
-        val content = intent.getStringExtra(EXTRA_CONTENT) ?: ""
-        val category = intent.getStringExtra(EXTRA_CATEGORY) ?: "General"
-        val isExpense = intent.getBooleanExtra(EXTRA_IS_EXPENSE, true)
-        
         val app = application as KachingApplication
-        val pendingRepository = app.pendingRepository
+        val repository = app.pendingRepository
         
         setContent {
             KachingComposeTheme {
-                TransactionApprovalDialog(
-                    amount = amount,
-                    content = content,
-                    category = category,
-                    isExpense = isExpense,
-                    onApprove = {
-                        kotlinx.coroutines.MainScope().launch {
-                            // Get the pending transaction and approve it
-                            val pending = pendingRepository.getAllPending()
-                                .find { it.id == idFromIntent }
-                            pending?.let { pendingRepository.approveTransaction(it) }
-                            finish()
+                // Observe all pending transactions to show in the popup list
+                // Use null as initial state to distinguishing between "loading" and "empty"
+                val pendingTransactionsState by repository.getAllPendingFlow().collectAsState(initial = null)
+                
+                // Auto-close if list is empty (but only after loading AND grace period)
+                // This prevents the popup from closing immediately if the DB update is slightly delayed
+                var isReadyToClose by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(500) // 500ms grace period
+                    isReadyToClose = true
+                }
+                
+                // Auto-close logic removed as per user request to allow manual dismissal only
+                /*
+                LaunchedEffect(pendingTransactionsState, isReadyToClose) {
+                    if (isReadyToClose && pendingTransactionsState != null && pendingTransactionsState!!.isEmpty()) {
+                        finish()
+                    }
+                }
+                */
+                
+                if (pendingTransactionsState != null) {
+                    PendingTransactionsPopup(
+                        pendingTransactions = pendingTransactionsState!!,
+                        onApprove = { transaction ->
+                            CoroutineScope(Dispatchers.IO).launch {
+                                repository.approveTransaction(transaction)
+                            }
+                        },
+                    onReject = { transaction ->
+                        CoroutineScope(Dispatchers.IO).launch {
+                            repository.rejectTransaction(transaction)
                         }
                     },
-                    onReject = {
-                        kotlinx.coroutines.MainScope().launch {
-                            // Get the pending transaction and reject it
-                            val pending = pendingRepository.getAllPending()
-                                .find { it.id == idFromIntent }
-                            pending?.let { pendingRepository.rejectTransaction(it) }
-                            finish()
+                    onApproveAll = {
+                        val currentList = pendingTransactionsState ?: emptyList()
+                        CoroutineScope(Dispatchers.IO).launch {
+                            currentList.forEach { 
+                                repository.approveTransaction(it)
+                            }
                         }
+                    },
+                    onRejectAll = {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            repository.deleteAll()
+                        }
+                        finish() // Close popup immediately
+                    },
+                    onSeeDetails = {
+                        // Launch full screen activity
+                        val intent = android.content.Intent(this@TransactionApprovalActivity, PendingTransactionsActivity::class.java)
+                        startActivity(intent)
+                        finish() // Close popup when going to details
+                    },
+                    onEdit = { transaction ->
+                        // Launch AddExpenseActivity in Edit Mode for this pending transaction
+                        val intent = android.content.Intent(this@TransactionApprovalActivity, AddExpenseActivity::class.java).apply {
+                            putExtra("pending_transaction_id", transaction.id)
+                        }
+                        startActivity(intent)
+                        // Do not finish() here, so user can return to review other transactions
                     },
                     onDismiss = {
-                        // Just close dialog, leave in pending
                         finish()
                     }
                 )
@@ -97,216 +117,4 @@ class TransactionApprovalActivity : ComponentActivity() {
         }
     }
 }
-
-@Composable
-fun TransactionApprovalDialog(
-    amount: Long,
-    content: String,
-    category: String,
-    isExpense: Boolean,
-    onApprove: () -> Unit,
-    onReject: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    // Format amount
-    val formatter = NumberFormat.getNumberInstance(Locale("vi", "VN"))
-    val formattedAmount = formatter.format(amount)
-    val amountText = if (isExpense) "-$formattedAmount đ" else "+$formattedAmount đ"
-    val amountColor = if (isExpense) Error else Primary
-    
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header with gradient
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(
-                            brush = Brush.linearGradient(
-                                colors = listOf(Primary, PrimaryDark)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isExpense) "💸" else "💰",
-                        fontSize = 28.sp
-                    )
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // Title
-                Text(
-                    text = "New Transaction Detected",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Text(
-                    text = "Do you want to add this transaction?",
-                    fontSize = 14.sp,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                // Transaction details card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = PrimaryContainer.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        // Amount
-                        Text(
-                            text = amountText,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = amountColor,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
-                        )
-                        
-                        Spacer(modifier = Modifier.height(12.dp))
-                        
-                        // Content
-                        if (content.isNotBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Description",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = content,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextPrimary,
-                                    maxLines = 2
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        // Category
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Category",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                            Text(
-                                text = category,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Primary
-                            )
-                        }
-                    }
-                }
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                // Action buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Reject button
-                    OutlinedButton(
-                        onClick = onReject,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Error
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Error)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Decline",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    
-                    // Accept button
-                    Button(
-                        onClick = onApprove,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Primary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Accept",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Later button
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = "Review Later",
-                        fontSize = 14.sp,
-                        color = TextSecondary
-                    )
-                }
-            }
-        }
-    }
 }

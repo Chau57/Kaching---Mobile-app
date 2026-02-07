@@ -146,8 +146,8 @@ class KachingNotificationService : NotificationListenerService() {
                 putExtra(TransactionApprovalActivity.EXTRA_TIMESTAMP, timestamp)
             }
             
-            startActivity(intent)
-            Log.d(TAG, "Approval dialog launched for transaction ID: $transactionId")
+            // startActivity(intent) // Commented out to satisfy "Only show once on app startup" requirement
+            Log.d(TAG, "New pending transaction recorded. Activity launch suppressed as per user preference.")
             
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show approval dialog", e)

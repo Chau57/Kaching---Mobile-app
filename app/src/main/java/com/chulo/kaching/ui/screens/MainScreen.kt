@@ -144,6 +144,13 @@ fun MainScreen(onLogout: () -> Unit = {}) {
                     pendingTransactions = pendingTransactions,
                     onApprove = { pending -> viewModel.approveTransaction(pending) },
                     onReject = { pending -> viewModel.rejectTransaction(pending) },
+                    onEdit = { pending ->
+                        val intent = Intent(context, AddExpenseActivity::class.java).apply {
+                            putExtra(AddExpenseActivity.EXTRA_PENDING_TRANSACTION_ID, pending.id)
+                        }
+                        context.startActivity(intent)
+                    },
+                    onRejectAll = { viewModel.rejectAllTransactions() },
                     onBack = { navController.popBackStack() }
                 )
             }

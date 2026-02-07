@@ -20,6 +20,9 @@ interface PendingTransactionDao {
     @Query("SELECT * FROM pending_transactions WHERE userId = :userId ORDER BY detectedAt DESC")
     fun getAllFlowForUser(userId: String): Flow<List<PendingTransaction>>
 
+    @Query("SELECT * FROM pending_transactions WHERE id = :id")
+    suspend fun getById(id: Int): PendingTransaction?
+
     @Query("DELETE FROM pending_transactions WHERE id = :id")
     suspend fun deleteById(id: Int)
     

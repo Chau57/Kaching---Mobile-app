@@ -173,8 +173,14 @@ class DashboardViewModel(
     fun approveAllTransactions() {
         viewModelScope.launch {
             pendingRepository?.getAllPending()?.forEach { pending ->
-                pendingRepository.approveTransaction(pending)
+                pendingRepository.approveTransaction(pending) // This inserts to main repo and deletes from pending
             }
+        }
+    }
+
+    fun rejectAllTransactions() {
+        viewModelScope.launch {
+            pendingRepository?.deleteAll()
         }
     }
 
