@@ -66,7 +66,8 @@ fun AddExpenseScreen(
     externalSelectedCategory: CategoryItem? = null,
     classificationResult: AIClassificationResult? = null,
     onDelete: (() -> Unit)? = null,
-    onCurrentCategoryChanged: (CategoryItem) -> Unit = {}
+    onCurrentCategoryChanged: (CategoryItem) -> Unit = {},
+    isPendingEdit: Boolean = false
 ) {
     var isExpense by remember { mutableStateOf(initialEditData?.isExpense ?: true) }
     var selectedWalletType by remember { mutableStateOf(initialEditData?.walletType ?: WalletType.CASH) }
@@ -304,7 +305,8 @@ fun AddExpenseScreen(
                                 hasUserSwitchedTab = true
                                 isExpense = newValue
                             },
-                            isEnabled = !isEditMode
+                            // Enable toggle for new transactions and pending edits
+                            isEnabled = !isEditMode || isPendingEdit
                         )
                     } else {
                         // Hidden as per user request (Nothing shown)

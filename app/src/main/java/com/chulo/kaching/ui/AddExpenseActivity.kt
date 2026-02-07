@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 
 /**
  * Add Expense Activity - Jetpack Compose with CategoryPicker integration.
@@ -60,6 +63,7 @@ class AddExpenseActivity : AppCompatActivity() {
         const val EXTRA_TIMESTAMP = "extra_timestamp"
         const val EXTRA_IS_EXPENSE = "extra_is_expense"
         const val EXTRA_WALLET_TYPE = "extra_wallet_type"
+        const val EXTRA_PENDING_TRANSACTION_ID = "pending_transaction_id"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +71,8 @@ class AddExpenseActivity : AppCompatActivity() {
 
         // Check for edit mode
         editingTransactionId = intent.getIntExtra(EXTRA_TRANSACTION_ID, -1)
+        val pendingId = intent.getIntExtra(EXTRA_PENDING_TRANSACTION_ID, -1)
+        val isPendingEdit = pendingId != -1
 
         val editData = if (editingTransactionId != -1) {
             EditTransactionData(
@@ -80,6 +86,9 @@ class AddExpenseActivity : AppCompatActivity() {
                     WalletType.valueOf(intent.getStringExtra(EXTRA_WALLET_TYPE) ?: "CASH")
                 } catch (e: Exception) { WalletType.CASH }
             )
+        } else if (isPendingEdit) {
+            // Will be loaded asynchronously
+            null
         } else {
             // Check for pre-filled data (e.g. from OCR/Voice) for NEW transactions
             val preFilledAmount = intent.getLongExtra(EXTRA_AMOUNT, 0)
@@ -103,51 +112,89 @@ class AddExpenseActivity : AppCompatActivity() {
         setContent {
             val externalCategory by selectedCategoryFromPicker
             val classificationResult by classificationResultState
+            
+            // State for holding loaded data (especially for async pending load)
+            var loadedEditData by remember { mutableStateOf(editData) }
+            var isLoading by remember { mutableStateOf(isPendingEdit) }
+
+            // Load Pending Transaction Data
+            LaunchedEffect(pendingId) {
+                if (isPendingEdit) {
+                    val app = application as KachingApplication
+                    val pendingTxn = withContext(Dispatchers.IO) {
+                        app.pendingRepository.getById(pendingId)
+                    }
+                    if (pendingTxn != null) {
+                        loadedEditData = EditTransactionData(
+                            id = 0, // Treat as new for main DB
+                            amount = pendingTxn.amount,
+                            note = pendingTxn.content,
+                            categoryId = mapCategoryNameToId(pendingTxn.category),
+                            isExpense = pendingTxn.isExpense,
+                            timestamp = pendingTxn.timestamp,
+                            walletType = WalletType.CASH
+                        )
+                    } else {
+                        Toast.makeText(this@AddExpenseActivity, "Transaction not found", Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
+                    isLoading = false
+                }
+            }
 
             KachingComposeTheme {
-                AddExpenseScreen(
-                    onClose = { finish() },
-                    onSave = { amount, note, categoryId, isExpenseArg, timestamp, walletType ->
-                        // respect Compose-provided isExpenseArg (Compose might toggle type)
-                        saveTransaction(amount, note, categoryId, isExpenseArg, timestamp, walletType)
-                    },
-                    onShowCategoryPicker = { isExpenseArg ->
-                        // show the legacy bottom sheet picker
-                        showCategoryPicker(isExpenseArg)
-                    },
-
-                    // New optional callbacks for Compose -> Activity integration (Compose screen should be updated to
-                    // invoke these when user toggles auto-classify, types description, or requests classify now).
-                    onAutoClassifyToggle = { enabled, currentText ->
-                        onAutoClassifyToggle(enabled, currentText)
-                    },
-                    onDescriptionChanged = { text ->
-                        onDescriptionChanged(text)
-                    },
-                    onRequestClassifyNow = { text ->
-                        lifecycleScope.launch { triggerAutoClassify(text, allowGemini = true) }
-                    },
-                    onDelete = {
-                        if (editingTransactionId != -1) {
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                (application as KachingApplication).repository.deleteById(editingTransactionId)
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(this@AddExpenseActivity, "Deleted transaction", Toast.LENGTH_SHORT).show()
-                                    finish()
+                if (isLoading) {
+                    Box(modifier = androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        CircularProgressIndicator(color = Primary)
+                    }
+                } else {
+                    AddExpenseScreen(
+                        onClose = { finish() },
+                        onSave = { amount, note, categoryId, isExpenseArg, timestamp, walletType ->
+                            saveTransaction(amount, note, categoryId, isExpenseArg, timestamp, walletType, pendingId)
+                        },
+                        onShowCategoryPicker = { isExpenseArg ->
+                            showCategoryPicker(isExpenseArg)
+                        },
+                        // ... callbacks ...
+                        onAutoClassifyToggle = { enabled, currentText ->
+                            onAutoClassifyToggle(enabled, currentText)
+                        },
+                        onDescriptionChanged = { text ->
+                            onDescriptionChanged(text)
+                        },
+                        onRequestClassifyNow = { text ->
+                            lifecycleScope.launch { triggerAutoClassify(text, allowGemini = true) }
+                        },
+                        onDelete = {
+                            if (editingTransactionId != -1) {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    (application as KachingApplication).repository.deleteById(editingTransactionId)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(this@AddExpenseActivity, "Deleted transaction", Toast.LENGTH_SHORT).show()
+                                        finish()
+                                    }
+                                }
+                            } else if (isPendingEdit) {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    (application as KachingApplication).pendingRepository.deleteById(pendingId)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(this@AddExpenseActivity, "Transaction declined", Toast.LENGTH_SHORT).show()
+                                        finish()
+                                    }
                                 }
                             }
-                        }
-                    },
-                    isAIEnabled = categoryClassifier.isGeminiConfigured() || categoryClassifier.isTFLiteModelReady(),
-                    initialEditData = editData,
-                    externalSelectedCategory = externalCategory,
-                    classificationResult = classificationResult, // Pass current result to Compose UI
-                    onCurrentCategoryChanged = { categoryItem ->
-                        // Sync state back to Activity so re-selection in Picker works correctly
-                        selectedCategoryFromPicker.value = categoryItem
-                    }
-                )
-
+                        },
+                        isAIEnabled = categoryClassifier.isGeminiConfigured() || categoryClassifier.isTFLiteModelReady(),
+                        initialEditData = loadedEditData,
+                        externalSelectedCategory = externalCategory,
+                        classificationResult = classificationResult, 
+                        onCurrentCategoryChanged = { categoryItem ->
+                            selectedCategoryFromPicker.value = categoryItem
+                        },
+                        isPendingEdit = isPendingEdit
+                    )
+                }
             }
         }
     }
@@ -279,7 +326,8 @@ class AddExpenseActivity : AppCompatActivity() {
         categoryId: String,
         isExpenseArg: Boolean,
         timestamp: Long,
-        walletType: WalletType
+        walletType: WalletType,
+        pendingId: Int = -1
     ) {
         // Determine final category for recording
         val finalCategoryIdForRecording = suggestedCategoryId ?: categoryId
@@ -302,8 +350,6 @@ class AddExpenseActivity : AppCompatActivity() {
                 )
             }
         }
-
-
 
         // Save to Database
         lifecycleScope.launch(Dispatchers.IO) {
@@ -351,6 +397,11 @@ class AddExpenseActivity : AppCompatActivity() {
                     walletType = walletType
                 )
                 app.repository.insert(transaction)
+                
+                // If this was a pending transaction, delete the pending record now that we've "Approved" (Saved) it
+                if (pendingId != -1) {
+                    app.pendingRepository.deleteById(pendingId)
+                }
             }
         }
 

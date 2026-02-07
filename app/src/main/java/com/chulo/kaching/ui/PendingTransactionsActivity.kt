@@ -2,63 +2,59 @@ package com.chulo.kaching.ui
 
 import android.os.Bundle
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.chulo.kaching.KachingApplication
-import com.chulo.kaching.adapters.PendingTransactionAdapter
-import com.chulo.kaching.databinding.ActivityPendingTransactionsBinding
+import com.chulo.kaching.compose_demo.KachingComposeTheme
+import com.chulo.kaching.ui.screens.PendingTransactionsScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class PendingTransactionsActivity : AppCompatActivity() {
-
-    private lateinit var binding: ActivityPendingTransactionsBinding
-    private lateinit var adapter: PendingTransactionAdapter
+class PendingTransactionsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityPendingTransactionsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        setupUI()
-        loadData()
-    }
-
-    private fun setupUI() {
-        binding.toolbar.setNavigationOnClickListener { finish() }
         
-        adapter = PendingTransactionAdapter(
-            onAccept = { pending ->
-                lifecycleScope.launch {
-                    val app = application as KachingApplication
-                    app.pendingRepository.approveTransaction(pending)
-                    Toast.makeText(this@PendingTransactionsActivity, "Transaction Approved", Toast.LENGTH_SHORT).show()
-                    loadData()
-                }
-            },
-            onDecline = { pending ->
-                lifecycleScope.launch {
-                    val app = application as KachingApplication
-                    app.pendingRepository.rejectTransaction(pending)
-                    Toast.makeText(this@PendingTransactionsActivity, "Transaction Declined", Toast.LENGTH_SHORT).show()
-                    loadData()
-                }
-            }
-        )
+        val app = application as KachingApplication
+        val repository = app.pendingRepository
         
-        binding.rvPending.layoutManager = LinearLayoutManager(this)
-        binding.rvPending.adapter = adapter
-    }
-
-    private fun loadData() {
-        lifecycleScope.launch {
-            val app = application as KachingApplication
-            val pendingList = app.pendingRepository.getAllPending()
-            adapter.submitList(pendingList)
-            
-            if (pendingList.isEmpty()) {
-                Toast.makeText(this@PendingTransactionsActivity, "No pending transactions", Toast.LENGTH_SHORT).show()
-                finish()
+        setContent {
+            KachingComposeTheme {
+                // Observe the flow of pending transactions
+                val pendingTransactions by repository.getAllPendingFlow().collectAsState(initial = emptyList())
+                
+                PendingTransactionsScreen(
+                    pendingTransactions = pendingTransactions,
+                    onApprove = { transaction ->
+                        CoroutineScope(Dispatchers.IO).launch {
+                            repository.approveTransaction(transaction)
+                            // Optional: Show toast on main thread or let UI update automatically
+                        }
+                    },
+                    onReject = { transaction ->
+                        CoroutineScope(Dispatchers.IO).launch {
+                            repository.rejectTransaction(transaction)
+                        }
+                    },
+                    onBack = {
+                        finish()
+                    },
+                    onEdit = { transaction ->
+                        // Launch AddExpenseActivity in Edit Mode
+                        val intent = android.content.Intent(this@PendingTransactionsActivity, AddExpenseActivity::class.java).apply {
+                            putExtra("pending_transaction_id", transaction.id)
+                        }
+                        startActivity(intent)
+                    },
+                    onRejectAll = {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            repository.deleteAll()
+                        }
+                    }
+                )
             }
         }
     }
