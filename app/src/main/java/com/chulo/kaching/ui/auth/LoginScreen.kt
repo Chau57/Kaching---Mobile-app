@@ -134,7 +134,11 @@ fun LoginScreen(
                 // Only show toast and navigate if this is a fresh success (not stale)
                 if (!hasProcessedSuccess) {
                     hasProcessedSuccess = true
-                    Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_SHORT).show()
+                    // Only show toast if message is not empty
+                    val message = (authState as AuthState.Success).message
+                    if (message.isNotEmpty()) {
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
                     viewModel.resetState()
                     onLoginSuccess()
                 }

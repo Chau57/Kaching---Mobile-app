@@ -147,6 +147,7 @@ class AddExpenseActivity : AppCompatActivity() {
                         selectedCategoryFromPicker.value = categoryItem
                     }
                 )
+
             }
         }
     }

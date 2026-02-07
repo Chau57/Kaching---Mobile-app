@@ -102,6 +102,8 @@ class MainActivity : AppCompatActivity() {
                                 try {
                                     // Use SyncManager for robust sync (fixes missing data/ID issues)
                                     syncManager.syncTransactions(this@MainActivity)
+                                    // Sync budgets from Supabase (fix: budget data was not displayed after login)
+                                    syncManager.syncBudgets()
                                     // Also sync labels if needed
                                     // syncManager.syncGlobalLabels()
                                 } catch (e: Exception) {

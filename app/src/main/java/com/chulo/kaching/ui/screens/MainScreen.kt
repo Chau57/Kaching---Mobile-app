@@ -226,7 +226,7 @@ fun CurvedBottomNavigation(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEachIndexed { index, item ->
+            items.forEachIndexed { _, item ->
                 if (item.isCenter) {
                      Spacer(modifier = Modifier.weight(1.5f))
                 } else {

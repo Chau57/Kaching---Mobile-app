@@ -174,7 +174,7 @@ class AuthViewModel : ViewModel() {
                     username = _username.value.trim(),
                     password = _password.value
                 )
-                _authState.value = AuthState.Success("Login successful!")
+                _authState.value = AuthState.Success() // No toast message for login
             } catch (e: Exception) {
                 val errorMessage = e.message ?: "Invalid username or password"
                 _authState.value = AuthState.Error(errorMessage)
@@ -221,7 +221,7 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Loading
             try {
                 authRepository.signInWithGoogle(idToken)
-                _authState.value = AuthState.Success("Google sign-in successful!")
+                _authState.value = AuthState.Success() // No toast message for Google sign-in
             } catch (e: Exception) {
                 val errorMessage = e.message ?: "Could not sign in with Google"
                 _authState.value = AuthState.Error(errorMessage)
